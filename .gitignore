@@ -1,0 +1,15 @@
+/.R-library/
+/.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+.Rprofile
+.Renviron
+/data/raw/*
+!/data/raw/.gitkeep
+!/data/raw/README.md
+*.tmp
+*.log
+~$*
+Thumbs.db
+.DS_Store
