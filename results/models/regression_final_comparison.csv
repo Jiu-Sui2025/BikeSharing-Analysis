@@ -1,0 +1,7 @@
+"model_type","features","split","n","MAE","RMSE","mean_residual","max_abs_residual","negative_predictions","poisson_pearson_dispersion","poisson_overdispersed"
+"linear","population_density;bus_count;road_density","train",346,286.168635187863,525.681856149028,-9.0719145939685,5937.52646279575,38,,
+"linear","population_density;bus_count;road_density","validation",75,254.44156136069,352.217213036239,14.4610647708882,1173.30679479979,4,,
+"linear","population_density;bus_count;road_density","test",78,265.171269307323,422.457029282021,0.768253358816426,1950.2473523508,10,,
+"poisson","population_density;bus_count;road_density","train",346,279.157912742468,535.837677841751,1.98541247668458e-13,6090.28212394688,0,696.76749114603,TRUE
+"poisson","population_density;bus_count;road_density","validation",75,260.105067250707,377.18678568557,71.4722909802118,1239.48951454988,0,696.76749114603,TRUE
+"poisson","population_density;bus_count;road_density","test",78,290.595882825377,463.299638866831,0.0275842255623334,2014.95149607917,0,696.76749114603,TRUE
