@@ -3,6 +3,10 @@ local({
   p <- "data/interim/pilot"
   a <- read.csv(file.path(p,"pilot_population_500.csv"))
   stopifnot(!anyDuplicated(a$region_id))
+  active <- a
+  # 先独立汇总矩形范围内的 OSM 图层，不用骑行记录筛选地图对象。
+  cells <- expand.grid(x=10:40,y=-18:14)
+  a <- data.frame(region_id=paste(500,cells$x,cells$y,sep="_"))
   # 复用 pilot_grid 的局部坐标，以 500 米为 1 个单位
   k <- pi/180*6371008.8/500
   gx <- function(lon) (lon-118)*k*cos(24.5*pi/180)
@@ -60,6 +64,9 @@ local({
   stopifnot(abs(sum(lengths_km)-sum(km))<1e-6)
   roads <- tapply(lengths_km,groups,sum)[a$region_id]
   a$road_density <- round(ifelse(is.na(roads),0,roads)/0.25,4)
+  write.csv(a,file.path(p,"osm_layer.csv"),row.names=FALSE)
+  stopifnot(all(active$region_id %in% a$region_id))
+  a <- cbind(active,a[match(active$region_id,a$region_id),-1,drop=FALSE])
   fields <- c("commercial_poi","residential_buildings","residential_areas","school_poi",
               "metro_count","bus_count","road_density")
   # 零表示地图没有记录，不能证明实际为零。
