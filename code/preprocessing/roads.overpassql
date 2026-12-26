@@ -1,0 +1,1 @@
+[out:xml][timeout:45][date:"2020-12-20T15:59:59Z"];way["highway"~"^(primary|secondary|tertiary|primary_link|secondary_link|tertiary_link|unclassified|residential|living_street|service|cycleway)$"](24.41,118.04,24.58,118.21);(._;>;);out body;
