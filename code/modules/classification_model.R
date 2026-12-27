@@ -42,8 +42,11 @@ classification_model_ui <- function(id) {
 
 classification_model_server <- function(id, prepared) {
   moduleServer(id, function(input, output, session) {
+    xiamen <- identical(prepared$metadata$source, "Xiamen v1")
     # 没有输入控件依赖，拟合结果在当前会话内复用。
-    result <- reactive(tryCatch(train_classification(prepared), error = identity))
+    result <- reactive(tryCatch(
+      train_classification(prepared, list(evaluate_test = FALSE)), error = identity
+    ))
     fit <- reactive({
       req(!inherits(result(), "error"))
       result()
@@ -59,6 +62,14 @@ classification_model_server <- function(id, prepared) {
         return(div(class = "alert alert-danger", role = "alert", conditionMessage(result())))
       }
       info <- fit()$diagnostics$fit_summary
+      if (xiamen) {
+        return(tagList(
+          div(strong("厦门 v1"), " · 2020 年 12 月 21 日至 25 日，每天 06:00–10:00 · 约 500 米网格"),
+          div(class = "text-body-secondary",
+              sprintf("逻辑回归使用 %d 个训练网格、%d 个特征。五天累计出发至少 %d 次为高需求。",
+                      info$n_train, nrow(fit()$diagnostics$coefficient_stats), ceiling(fit()$demand_cutoff)))
+        ))
+      }
       tagList(
         div(sprintf("逻辑回归 · %d 个训练区域，骑行量达到 %s 次即为高需求。",
                     info$n_train, format(fit()$demand_cutoff, trim = TRUE))),
@@ -113,7 +124,7 @@ classification_model_server <- function(id, prepared) {
         current <- identical(input$rule, rule)
         score <- if (is.na(row$f1)) "—" else sprintf("%.3f", row$f1)
         div(class = "mb-3",
-            div(class = "d-flex flex-wrap gap-2 align-items-center mb-1",
+            div(class = "d-flex flex-wrap gap-1 align-items-center mb-1",
                 strong(label), if (current) span(class = "badge text-bg-primary", "当前"),
                 span(class = "ms-auto", paste("F1", score))),
             div(class = "progress", style = "height: .55rem;", `aria-hidden` = "true",
@@ -126,7 +137,7 @@ classification_model_server <- function(id, prepared) {
         return(tagList(bar(best, input$rule, "自动与固定阈值相同 · 0.5"), p(selection$reason)))
       }
       div(
-        bar(best, "auto", sprintf("自动 · %.7g", selection$probability_cutoff)),
+        bar(best, "auto", sprintf("自动 ≈ %.7g", selection$probability_cutoff)),
         bar(candidates[candidates$probability_cutoff == 0.5, ], "baseline", "固定 · 0.5"),
         div(class = "small text-body-secondary", sprintf("共比较 %d 个阈值。%s", nrow(candidates), selection$reason))
       )
@@ -153,8 +164,10 @@ classification_model_server <- function(id, prepared) {
       rows
     })
     output$row_summary <- renderText({
-      sprintf("%s · 显示 %d / %d 个区域 · 概率阈值 %.7g", split_label(), nrow(visible_rows()),
-              nrow(view()$rows), view()$probability_cutoff)
+      cutoff <- view()$probability_cutoff
+      threshold <- if (cutoff == 0.5) "阈值 0.5" else sprintf("阈值 ≈ %.7g", cutoff)
+      sprintf("%s · 显示 %d / %d 个区域 · %s", split_label(), nrow(visible_rows()),
+              nrow(view()$rows), threshold)
     })
     output$predictions <- renderUI({
       rows <- visible_rows()
@@ -175,6 +188,7 @@ classification_model_server <- function(id, prepared) {
       labels <- c(population_density = "人口密度", commercial_poi = "商业 POI",
                   residential_poi = "居住类 POI", school_poi = "学校数量",
                   metro_count = "地铁站数量", bus_count = "公交站数量", road_density = "道路密度")
+      if (xiamen) labels["residential_poi"] <- "居住类 POI（住宅建筑）"
       report_table(data.frame(
         特征 = labels[detail$term], 系数 = sprintf("%.5g", detail$estimate),
         几率比 = ifelse(is.na(detail$odds_ratio), "—", sprintf("%.6g", detail$odds_ratio)),
@@ -190,6 +204,11 @@ classification_model_server <- function(id, prepared) {
     output$diagnostics <- renderUI({
       info <- fit()$diagnostics$fit_summary
       tagList(
+        if (xiamen)
+          p(sprintf("训练集出发量的第 75 百分位为 %s 次，按整数计数，至少 %d 次记为高需求。",
+                    format(fit()$demand_cutoff, trim = TRUE), ceiling(fit()$demand_cutoff))),
+        p("当前判断使用的完整概率阈值为 ", tags$code(sprintf("%.17g", view()$probability_cutoff)),
+          "。预测概率达到该值时，判为高需求。"),
         p(sprintf("训练集共 %d 个区域，其中 %d 个为高需求。模型包含 %d 个参数（含截距），残差自由度为 %d。",
                   info$n_train, info$n_positive, info$n_parameters, info$residual_df)),
         p(sprintf("迭代 %d 次后收敛。仅含截距时的偏差为 %.3f，加入特征后为 %.3f，AIC 为 %.3f。",

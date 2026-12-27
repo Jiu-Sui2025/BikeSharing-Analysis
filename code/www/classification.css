@@ -41,7 +41,7 @@
 
   .classification-model .table-responsive tbody tr {
     display: grid;
-    grid-template-columns: 1fr 0.85fr 1.3fr;
+    grid-template-columns: 1.2fr .75fr 1.25fr;
     gap: .5rem;
     padding: .75rem 0;
     border-bottom: 1px solid var(--bs-border-color);

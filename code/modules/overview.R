@@ -14,7 +14,7 @@ overview_ui <- function(id) {
 
 overview_server <- function(id, prepared) {
   moduleServer(id, function(input, output, session) {
-    output$status <- renderText(sprintf("%d 个模拟区域 · %s · 正式数据集待核验",
+    output$status <- renderText(sprintf("%d 个模拟区域 · %s · 用于预处理、描述统计、回归和巡查演示",
                                         nrow(prepared$data), prepared$metadata$observation_window))
   })
 }
