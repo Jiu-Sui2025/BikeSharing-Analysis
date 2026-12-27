@@ -162,6 +162,57 @@ evaluate_classification <- function(actual, probability, predicted_label) {
   list(metrics = scores, confusion_matrix = confusion, issues = reasons[missing])
 }
 
+# 只读取训练集拟合出的模型。截距是基准对数几率，不能当作特征的几率比。
+explain_classification_model <- function(model) {
+  changes <- c(
+    population_density = "人口密度每增加 1 人/km²",
+    commercial_poi = "商业 POI 每多 1 个", residential_poi = "居住类 POI 每多 1 个",
+    school_poi = "学校每多 1 所", metro_count = "地铁站每多 1 个",
+    bus_count = "公交站每多 1 个", road_density = "道路密度每增加 1 km/km²"
+  )
+  coefficients <- stats::coef(model)
+  beta <- coefficients[-1L]
+  terms <- names(beta)
+  se <- summary(model)$coefficients[terms, "Std. Error"]
+  # 先在对数几率尺度上算 Wald 区间，再把系数和区间端点转成几率比。
+  margin <- stats::qnorm(0.975) * se
+  coef_table <- data.frame(
+    term = terms, estimate = beta, std_error = se, odds_ratio = exp(beta),
+    ci_low = exp(beta - margin), ci_high = exp(beta + margin), row.names = NULL
+  )
+
+  # 即便 glm 报告收敛，两类样本也可能被完全分开或只在边界相遇。
+  y <- model$y
+  eta <- model$linear.predictors
+  separated <- max(eta[y == 0]) <= min(eta[y == 1]) && diff(range(eta)) > 0
+  issues <- character()
+  invalid <- !is.finite(se) | se <= 0 | coef_table$ci_low <= 0 | !is.finite(coef_table$ci_high)
+  if (separated || model$boundary) {
+    issues <- "训练集可能存在分离或拟合落在边界，系数估计不稳定，请核查特征和样本。"
+    invalid[] <- TRUE
+  } else if (any(invalid)) {
+    issues <- paste0(paste(terms[invalid], collapse = "、"), " 的标准误或置信区间超出可用数值范围。")
+  }
+  coef_table[invalid, c("odds_ratio", "ci_low", "ci_high")] <- NA_real_
+
+  descriptions <- sprintf("其他特征相同时，%s，高需求几率估计为原来的 %.6g 倍。",
+                          changes[terms], coef_table$odds_ratio)
+  uncertain <- !invalid & coef_table$ci_low <= 1 & coef_table$ci_high >= 1
+  descriptions[uncertain] <- paste0(descriptions[uncertain], "近似 95% 置信区间包含 1，关联方向尚不明确。")
+  descriptions[invalid] <- "无法可靠解释几率比，请查看拟合诊断。"
+  interpretation <- data.frame(
+    term = names(coefficients), estimate = unname(coefficients),
+    interpretation = c("截距是各特征均为 0 时的高需求对数几率，该组合可能超出样本范围。", descriptions)
+  )
+  fit_summary <- list(
+    n_train = stats::nobs(model), n_positive = sum(y), n_parameters = model$rank,
+    converged = model$converged, iterations = model$iter, residual_df = stats::df.residual(model),
+    null_deviance = model$null.deviance, residual_deviance = stats::deviance(model),
+    aic = stats::AIC(model), issues = issues
+  )
+  list(interpretation = interpretation, coefficient_stats = coef_table, fit_summary = fit_summary)
+}
+
 train_classification <- function(prepared, config = list()) {
   if (!is.list(config)) stop("config 应为列表。")
   model_type <- config[["model_type"]]
@@ -201,8 +252,7 @@ train_classification <- function(prepared, config = list()) {
   model <- stats::glm(formula, data = train_data,
                       family = stats::binomial(link = "logit"), na.action = stats::na.fail)
   if (!model$converged) stop("逻辑回归未收敛，请检查训练数据和特征。")
-  coefficients <- stats::coef(model)
-  if (anyNA(coefficients)) stop("训练特征存在常数列或完全共线，请调整 features。")
+  if (anyNA(stats::coef(model))) stop("训练特征存在常数列或完全共线，请调整 features。")
 
   probability <- as.numeric(stats::predict(model, newdata = inputs$data, type = "response"))
   validation <- split == "validation"
@@ -235,19 +285,14 @@ train_classification <- function(prepared, config = list()) {
     }
   }
 
-  interpretation <- data.frame(
-    term = names(coefficients), estimate = unname(coefficients),
-    interpretation = c(
-      "各特征均为 0 时的高需求对数几率。",
-      rep("其他特征不变时，该特征每增加一个单位，高需求对数几率的估计变化量。", length(features))
-    )
-  )
+  explanation <- explain_classification_model(model)
   list(
-    model = model, predictions = predictions, metrics = metrics, interpretation = interpretation,
+    model = model, predictions = predictions, metrics = metrics, interpretation = explanation$interpretation,
     diagnostics = list(
       feature_medians = inputs$medians, class_counts = labels$class_counts[unique(split), , drop = FALSE],
       confusion_matrices = confusion_matrices, metric_issues = metric_issues,
-      threshold_selection = selection
+      threshold_selection = selection, coefficient_stats = explanation$coefficient_stats,
+      fit_summary = explanation$fit_summary
     ),
     demand_cutoff = labels$demand_cutoff, probability_cutoff = probability_cutoff
   )

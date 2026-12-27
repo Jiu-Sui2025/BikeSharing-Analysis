@@ -66,6 +66,30 @@ tuned$diagnostics$threshold_selection$candidates
 subset(tuned$metrics, split == "validation")
 ```
 
+**逻辑回归参数与拟合诊断**
+
+- `interpretation` 按模型顺序列出参数名 `term`、原始系数 `estimate` 和中文解释 `interpretation`。截距表示各特征均为 0 时的高需求对数几率，这种组合可能在训练集中没有出现。
+- `diagnostics$coefficient_stats` 每个入模特征一行，不含截距。表中保留 `term`、`estimate` 和系数的标准误 `std_error`。其他特征相同时，该特征增加一个标准字段单位对应的几率比 `odds_ratio` 为 `exp(estimate)`。将系数的 Wald 区间两端取指数，得到几率比的近似 95% 置信区间 `ci_low` 和 `ci_high`。
+- 高需求概率为 p 时，几率为 p / (1 − p)。例如几率比为 1.2 表示高需求几率增加 20%，概率的变化还取决于原来的概率。区间包含 1 时，关联方向尚不明确。小样本或区域间存在空间相关时应谨慎解读区间，不能由此推断因果关系。
+
+`diagnostics$fit_summary` 只描述训练集的拟合情况。
+
+| 字段 | 含义 |
+|---|---|
+| `n_train`、`n_positive`、`n_parameters` | 训练区域数、高需求区域数、参数个数（含截距） |
+| `converged`、`iterations`、`residual_df` | 收敛状态、迭代次数、残差自由度 |
+| `null_deviance`、`residual_deviance`、`aic` | 仅含截距时的偏差、加入特征后的偏差、赤池信息准则 |
+| `issues` | 拟合或区间计算问题，无提示时为 `character(0)` |
+
+未收敛或存在完全共线时训练报错。即使拟合已收敛，如果两类训练样本的线性预测值完全分开、只在边界相遇，或拟合落在边界，仍将全部特征的几率比及区间置为 `NA`。若个别特征的标准误或区间超出可用数值范围，仅将该特征的几率比及区间置为 `NA`。
+
+```r
+fit <- train_classification(prepared)
+fit$interpretation
+fit$diagnostics$coefficient_stats
+fit$diagnostics$fit_summary
+```
+
 ### 两类模型共享的返回约定
 
 - `metrics` 为长表，包含字符 `split`、`metric` 和数值 `value`。建议回归提供 MAE、RMSE，分类提供 AUC、精确率、召回率、F1，并在诊断结果提供混淆矩阵及无法计算指标的原因。

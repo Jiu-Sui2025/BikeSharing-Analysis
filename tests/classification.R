@@ -122,11 +122,54 @@ local({
     identical(tuned$predictions$high_demand_prob, pred$high_demand_prob),
     identical(tuned$demand_cutoff, fit$demand_cutoff),
     identical(stats::coef(tuned$model), stats::coef(fit$model)),
+    identical(tuned$interpretation, fit$interpretation),
+    identical(tuned$diagnostics$coefficient_stats, fit$diagnostics$coefficient_stats),
+    identical(tuned$diagnostics$fit_summary, fit$diagnostics$fit_summary),
     identical(subset(tuned$metrics, metric == "auc"), subset(fit$metrics, metric == "auc")),
     !"test" %in% tuned$metrics$split
   )
 })
 cat("PASS: logistic model, feature selection, prediction schema and test isolation\n")
+
+local({
+  # 按指定顺序选特征，核对字段、中文单位和截距。用 R 自带函数独立核验 Wald 区间。
+  features <- c("bus_count", "road_density", "population_density")
+  fit <- train_classification(prepared, list(features = features))
+  detail <- fit$diagnostics$coefficient_stats
+  info <- fit$diagnostics$fit_summary
+  reference <- exp(stats::confint.default(fit$model, parm = features))
+  stopifnot(
+    identical(names(fit$interpretation), c("term", "estimate", "interpretation")),
+    identical(fit$interpretation$term, c("(Intercept)", features)),
+    identical(fit$interpretation$estimate, unname(stats::coef(fit$model))),
+    grepl("截距", fit$interpretation$interpretation[1]),
+    grepl("公交站", fit$interpretation$interpretation[2]),
+    grepl("1 km/km²", fit$interpretation$interpretation[3], fixed = TRUE),
+    grepl("1 人/km²", fit$interpretation$interpretation[4], fixed = TRUE),
+    identical(detail$term, features),
+    identical(detail$estimate, fit$interpretation$estimate[-1L]),
+    isTRUE(all.equal(detail$ci_low, unname(reference[, 1]))),
+    isTRUE(all.equal(detail$ci_high, unname(reference[, 2]))),
+    info$n_train == 40, info$n_positive == 10, info$n_parameters == 4,
+    info$converged, info$iterations == fit$model$iter, info$residual_df == 36,
+    info$null_deviance == fit$model$null.deviance, info$aic == stats::AIC(fit$model),
+    info$residual_deviance == fit$metrics$value[fit$metrics$metric == "deviance"],
+    !length(info$issues)
+  )
+
+  # 人为缩小一列触发指数溢出，其他特征仍应可解释。
+  tiny <- prepared
+  tiny$data$road_density <- tiny$data$road_density * 1e-5
+  extreme <- train_classification(tiny, list(features = features))
+  detail <- extreme$diagnostics$coefficient_stats
+  stopifnot(
+    identical(is.na(detail$odds_ratio), c(FALSE, TRUE, FALSE)),
+    is.na(detail$ci_low[2]), is.na(detail$ci_high[2]),
+    any(grepl("road_density", extreme$diagnostics$fit_summary$issues)),
+    isTRUE(all.equal(extreme$predictions$high_demand_prob, fit$predictions$high_demand_prob))
+  )
+})
+cat("PASS: coefficient order, units, Wald intervals and training fit summary\n")
 
 local({
   # 10 个训练区域的界值为 70。填补缺失后，地铁站数为 0、1 的两组各有
@@ -153,11 +196,23 @@ local({
     is.na(sample_data$data$metro_count[5])
   )
 
+  # 两组的高需求几率为 1/5 和 3/1，几率比为 15。标准误来自四个格子的计数。
+  detail <- fit$diagnostics$coefficient_stats
+  stopifnot(
+    identical(detail$term, "metro_count"),
+    abs(detail$estimate - log(15)) < 1e-6, abs(detail$odds_ratio - 15) < 1e-6,
+    abs(detail$std_error - sqrt(1/5 + 1 + 1/3 + 1)) < 1e-5,
+    detail$ci_low < 1, detail$ci_high > 15,
+    grepl("包含 1", fit$interpretation$interpretation[2])
+  )
+
   # 固定阈值时，改变训练集以外的答案，模型和预测都不能改变。
   changed <- sample_data
   changed$data$ride_count[changed$split$split != "train"] <- 0
   updated <- train_classification(changed, config)
   stopifnot(identical(stats::coef(fit$model), stats::coef(updated$model)),
+            identical(fit$interpretation, updated$interpretation),
+            identical(fit$diagnostics$fit_summary, updated$diagnostics$fit_summary),
             identical(fit$predictions, updated$predictions))
 
   # 仅在这个手工样例上打开测试集，检查区域对齐及与巡查接口的兼容性。
@@ -185,6 +240,8 @@ local({
   stopifnot(
     identical(tuned$diagnostics$threshold_selection, other$diagnostics$threshold_selection),
     identical(tuned$diagnostics$threshold_selection, without_test$diagnostics$threshold_selection),
+    identical(other$diagnostics$coefficient_stats, without_test$diagnostics$coefficient_stats),
+    identical(other$diagnostics$fit_summary, without_test$diagnostics$fit_summary),
     identical(tuned$probability_cutoff, validation$high_demand_prob[1]),
     identical(subset(tuned$predictions, split != "test"), without_test$predictions)
   )
@@ -195,8 +252,21 @@ local({
   stopifnot(fallback$probability_cutoff == 0.5,
             fallback$diagnostics$threshold_selection$method == "fallback",
             nzchar(fallback$diagnostics$threshold_selection$reason))
+
+  # 两组完全分开或只在边界重合时，即便迭代收敛也不能据此报告几率比。
+  for (boundary in c(6, 7)) {
+    separated <- sample_data
+    separated$data$metro_count[1:10] <- as.integer(seq_len(10) > boundary)
+    unstable <- train_classification(separated, list(features = "metro_count"))
+    detail <- unstable$diagnostics$coefficient_stats
+    stopifnot(
+      is.na(detail$odds_ratio), is.na(detail$ci_low), is.na(detail$ci_high),
+      any(grepl("分离", unstable$diagnostics$fit_summary$issues)),
+      grepl("无法可靠", unstable$interpretation$interpretation[2])
+    )
+  }
 })
-cat("PASS: known probabilities, training medians, held-out labels and priority integration\n")
+cat("PASS: known odds and probabilities, medians, separation, held-out data and priority integration\n")
 
 local({
   expect_training_error <- function(input, config, message) {
