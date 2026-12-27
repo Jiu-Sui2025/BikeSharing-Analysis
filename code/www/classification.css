@@ -1,0 +1,71 @@
+.classification-model {
+  font-variant-numeric: tabular-nums;
+}
+
+.classification-model .shiny-input-container {
+  margin-bottom: 0;
+}
+
+.classification-model .region-list {
+  max-height: 30rem;
+  overflow: auto;
+}
+
+.classification-model .table-responsive thead {
+  position: sticky;
+  top: 0;
+  background-color: var(--bs-white);
+}
+
+.classification-model .table-responsive :is(th, td) {
+  white-space: nowrap;
+}
+
+.classification-model .coefficient-list td:last-child {
+  white-space: normal;
+}
+
+/* 一条记录占一组，保留原顺序，手机上无需来回横向滚动。 */
+@media (max-width: 767.98px) {
+  .classification-model .table-responsive :is(table, tbody) {
+    display: block;
+  }
+
+  .classification-model .table-responsive thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .classification-model .table-responsive tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 0.85fr 1.3fr;
+    gap: .5rem;
+    padding: .75rem 0;
+    border-bottom: 1px solid var(--bs-border-color);
+  }
+
+  .classification-model .coefficient-list tbody tr {
+    grid-template-columns: 2fr 3fr;
+  }
+
+  .classification-model .coefficient-list td:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .classification-model .table-responsive td {
+    padding: 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .classification-model .table-responsive td::before {
+    display: block;
+    content: attr(data-label);
+    font-size: .8rem;
+    color: var(--bs-secondary-color);
+  }
+}

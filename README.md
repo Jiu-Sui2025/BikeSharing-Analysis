@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-第一阶段已搭建六页中文 Shiny 原型、共享数据接口和巡查名单逻辑。页面使用明确标记的模拟数据。回归和分类页使用预制预测结果，正式模型、评价与解释待组员交付。
+第一阶段已搭建六页中文 Shiny 原型、共享数据接口和巡查名单逻辑。页面使用明确标记的模拟数据。高需求区域识别页用模拟训练集拟合逻辑回归，在验证集上选择概率阈值。回归页和综合巡查页仍使用预制预测结果，正式数据待接入。
 
 ## 环境与启动
 
@@ -33,14 +33,24 @@ Rscript --vanilla -e 'shiny::runApp("code", launch.browser = TRUE)'
 
 ```powershell
 Rscript --vanilla tests/smoke.R
+Rscript --vanilla tests/classification.R
+Rscript --vanilla tests/classification_page.R
 Rscript --vanilla code/R/generate_demo.R
 ```
+
+应用入口显式加载所需的 R 脚本。`code/R/_disable_autoload.R` 防止 Shiny 启动时自动运行模拟数据生成脚本。仅在需要重新生成模拟数据时执行上面的最后一条命令。
+
+## 高需求区域识别
+
+打开“高需求区域识别”页，默认查看验证集。切换到固定阈值 0.5 可以对比命中、误报和漏报。勾选“只看误报和漏报”只筛选明细，不改变评价指标。切换到训练集时，右侧的阈值对比仍基于验证集。参数解释和拟合诊断来自同一个训练模型。
+
+页面使用 `classification_model_ui(id)` 和 `classification_model_server(id, prepared)`，复用 [分类训练接口](docs/API_SPEC.md#回归与分类训练)，不开启测试集评价。旧版预制结果展示函数保留在 `code/modules/classification.R`，便于兼容原型调用。
 
 ## 目录
 
 ```text
 code/app.R         Shiny 入口
-code/R/            数据适配、描述统计、演示数据与巡查逻辑
+code/R/            数据适配、描述统计、分类建模、演示数据与巡查逻辑
 code/modules/      六个独立的 Shiny 页面
 data/raw/          原始数据目录
 data/processed/    统一建模数据与划分

@@ -1,9 +1,9 @@
 library(shiny)
 library(bslib)
 
-for (path in c("R/data.R", "R/priority.R", "R/demo.R",
+for (path in c("R/data.R", "R/priority.R", "R/demo.R", "R/classification.R",
                "modules/overview.R", "modules/preprocessing.R", "modules/descriptive.R",
-               "modules/regression.R", "modules/classification.R", "modules/integration.R")) {
+               "modules/regression.R", "modules/classification_model.R", "modules/integration.R")) {
   source(path, local = TRUE, encoding = "UTF-8")
 }
 demo <- read_demo_bundle(file.path("..", "data", "demo"))
@@ -24,7 +24,7 @@ ui <- page_navbar(
   nav_panel("描述性统计与可视化", descriptive_ui("descriptive", demo$prepared$features),
             value = "descriptive"),
   nav_panel("回归建模与预测", regression_ui("regression"), value = "regression"),
-  nav_panel("高需求区域识别", classification_ui("classification"), value = "classification"),
+  nav_panel("高需求区域识别", classification_model_ui("classification"), value = "classification"),
   nav_panel("综合分析与实际应用", integration_ui("integration"), value = "integration")
 )
 
@@ -33,8 +33,7 @@ server <- function(input, output, session) {
   preprocessing_server("preprocessing", demo$prepared)
   descriptive_server("descriptive", demo$prepared)
   regression_server("regression", demo$regression)
-  classification_server("classification", demo$classification, demo$demand_cutoff,
-                        demo$probability_cutoff)
+  classification_model_server("classification", demo$prepared)
   integration_server("integration", demo$priority)
 }
 

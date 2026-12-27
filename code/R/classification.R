@@ -297,3 +297,22 @@ train_classification <- function(prepared, config = list()) {
     demand_cutoff = labels$demand_cutoff, probability_cutoff = probability_cutoff
   )
 }
+
+# 页面只比较训练集或验证集。切换阈值时复用预测概率，无需重新拟合。
+classification_view <- function(prepared, fit, split, baseline = FALSE) {
+  if (length(split) != 1L || !split %in% c("train", "validation")) {
+    stop("分类页面只展示训练集和验证集。")
+  }
+  rows <- fit$predictions[fit$predictions$split == split, , drop = FALSE]
+  index <- match(rows$region_id, prepared$data$region_id)
+  if (anyNA(index)) stop("分类预测与区域数据无法对齐。")
+  rows$ride_count <- prepared$data$ride_count[index]
+  rows$actual <- as.integer(rows$ride_count >= fit$demand_cutoff)
+  cutoff <- if (baseline) 0.5 else fit$probability_cutoff
+  rows$predicted_label <- as.integer(rows$high_demand_prob >= cutoff)
+  evaluation <- evaluate_classification(rows$actual, rows$high_demand_prob, rows$predicted_label)
+  list(
+    rows = rows[order(-rows$high_demand_prob, rows$region_id), , drop = FALSE],
+    probability_cutoff = cutoff, evaluation = evaluation
+  )
+}
