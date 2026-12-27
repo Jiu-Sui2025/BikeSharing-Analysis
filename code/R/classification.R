@@ -53,18 +53,83 @@ impute_classification_features <- function(data, train) {
   list(data = data, medians = medians)
 }
 
-# 评价同一批区域。高需求为正类（1），矩阵的行是真实标签，列是预测标签。
-evaluate_classification <- function(actual, probability, predicted_label) {
-  n <- length(actual)
-  if (n == 0L || length(probability) != n || length(predicted_label) != n) {
-    stop("真实标签、预测概率和预测标签必须非空且长度一致。")
+check_classification_inputs <- function(actual, probability) {
+  if (!length(actual) || length(probability) != length(actual)) {
+    stop("真实标签和预测概率必须非空且长度一致。")
+  }
+  if (!is.numeric(actual) || !all(actual %in% 0:1)) {
+    stop("真实标签只能是 0 或 1。")
   }
   if (!is.numeric(probability) || any(!is.finite(probability) | probability < 0 | probability > 1)) {
     stop("高需求概率必须是 0 到 1 之间的有限数值。")
   }
-  if (!is.numeric(actual) || !is.numeric(predicted_label) ||
-      !all(actual %in% 0:1) || !all(predicted_label %in% 0:1)) {
-    stop("真实标签和预测标签只能是 0 或 1。")
+}
+
+# 单次评价和整组候选阈值使用同一套公式。分母为 0 时保留 NA。
+classification_rates <- function(tp, fp, fn, tn) {
+  ratio <- function(numerator, denominator) {
+    denominator[denominator == 0] <- NA_real_
+    numerator / denominator
+  }
+  list(
+    accuracy = (tp + tn) / (tp + fp + fn + tn),
+    precision = ratio(tp, tp + fp),
+    recall = ratio(tp, tp + fn),
+    f1 = ratio(2 * tp, 2 * tp + fp + fn)
+  )
+}
+
+# 只传入验证集。固定阈值用于复现实验或应用已经选定的规则。
+select_probability_cutoff <- function(actual, probability, fixed = NULL) {
+  check_classification_inputs(actual, probability)
+  if (!is.null(fixed)) {
+    if (!is.numeric(fixed) || length(fixed) != 1L || !is.finite(fixed) || fixed < 0 || fixed > 1) {
+      stop("probability_cutoff 必须是 0 到 1 之间的单个有限数值。")
+    }
+    method <- "fixed"
+    reason <- "使用指定的概率阈值。"
+    cutoffs <- as.numeric(fixed)
+  } else if (length(unique(actual)) < 2L) {
+    method <- "fallback"
+    reason <- "验证集只有一类，保留 0.5，请核查数据划分。"
+    cutoffs <- 0.5
+  } else {
+    method <- "validation_f1"
+    reason <- "验证集 F1 最高，并列时优先保留 0.5，否则取较高阈值。"
+    cutoffs <- sort(unique(c(0.5, probability)), decreasing = TRUE)
+  }
+
+  # 先按概率从小到大排序。严格低于阈值的区域预测为 0，同分的区域一起划分。
+  index <- order(probability)
+  below <- findInterval(cutoffs, probability[index], left.open = TRUE)
+  # 前 k 个区域中实际为 1 的数量就是漏报数。补一个 0 处理 k = 0。
+  positive_count <- c(0, cumsum(actual[index]))
+  fn <- positive_count[below + 1L]
+  tp <- sum(actual) - fn
+  tn <- below - fn
+  fp <- length(actual) - below - tp
+  candidates <- data.frame(
+    probability_cutoff = cutoffs, tp = tp, fp = fp, fn = fn, tn = tn,
+    classification_rates(tp, fp, fn, tn)
+  )
+
+  chosen <- 1L
+  if (method == "validation_f1") {
+    # 阈值已降序排列，which.max 取第一个最大值。
+    chosen <- which.max(candidates$f1)
+    baseline <- match(0.5, cutoffs)
+    if (candidates$f1[baseline] == candidates$f1[chosen]) chosen <- baseline
+  }
+  candidates$selected <- seq_along(cutoffs) == chosen
+  list(probability_cutoff = cutoffs[chosen], method = method, reason = reason, candidates = candidates)
+}
+
+# 评价同一批区域。高需求为正类（1），矩阵的行是真实标签，列是预测标签。
+evaluate_classification <- function(actual, probability, predicted_label) {
+  check_classification_inputs(actual, probability)
+  if (length(predicted_label) != length(actual) || !is.numeric(predicted_label) ||
+      !all(predicted_label %in% 0:1)) {
+    stop("预测标签必须与真实标签等长且只能是 0 或 1。")
   }
 
   confusion <- table(
@@ -86,17 +151,7 @@ evaluate_classification <- function(actual, probability, predicted_label) {
     auc <- wins / (positives * negatives)
   }
 
-  # 直接用计数计算 F1，能区分“全部漏报”和“实际与预测均无正类”。
-  ratio <- function(numerator, denominator) {
-    if (denominator == 0) NA_real_ else numerator / denominator
-  }
-  scores <- c(
-    accuracy = (tp + tn) / n,
-    precision = ratio(tp, tp + fp),
-    recall = ratio(tp, tp + fn),
-    f1 = ratio(2 * tp, 2 * tp + fp + fn),
-    auc = auc
-  )
+  scores <- c(unlist(classification_rates(tp, fp, fn, tn)), auc = auc)
   reasons <- c(
     precision = "没有预测为高需求的区域。",
     recall = "没有实际高需求区域。",
@@ -150,7 +205,11 @@ train_classification <- function(prepared, config = list()) {
   if (anyNA(coefficients)) stop("训练特征存在常数列或完全共线，请调整 features。")
 
   probability <- as.numeric(stats::predict(model, newdata = inputs$data, type = "response"))
-  probability_cutoff <- 0.5
+  validation <- split == "validation"
+  selection <- select_probability_cutoff(
+    data$high_demand[validation], probability[validation], fixed = config[["probability_cutoff"]]
+  )
+  probability_cutoff <- selection$probability_cutoff
   predictions <- data.frame(
     region_id = data$region_id, high_demand_prob = probability,
     predicted_label = as.integer(probability >= probability_cutoff), split = split
@@ -187,7 +246,8 @@ train_classification <- function(prepared, config = list()) {
     model = model, predictions = predictions, metrics = metrics, interpretation = interpretation,
     diagnostics = list(
       feature_medians = inputs$medians, class_counts = labels$class_counts[unique(split), , drop = FALSE],
-      confusion_matrices = confusion_matrices, metric_issues = metric_issues
+      confusion_matrices = confusion_matrices, metric_issues = metric_issues,
+      threshold_selection = selection
     ),
     demand_cutoff = labels$demand_cutoff, probability_cutoff = probability_cutoff
   )

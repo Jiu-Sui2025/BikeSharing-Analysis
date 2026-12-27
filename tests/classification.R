@@ -73,9 +73,9 @@ stopifnot(
 cat("PASS: 60 demo regions, demand cutoff =", result$demand_cutoff, "\n")
 print(result$class_counts)
 
-# 用模拟数据验证默认调用。训练时只看 40 个训练区域，默认不给出测试集预测。
+# 固定 0.5 复现基线。训练时只看 40 个训练区域，默认不给出测试集预测。
 local({
-  fit <- train_classification(prepared)
+  fit <- train_classification(prepared, list(probability_cutoff = 0.5))
   pred <- fit$predictions
   included <- prepared$split$split != "test"
   stopifnot(
@@ -87,6 +87,7 @@ local({
     all(is.finite(pred$high_demand_prob)), all(pred$high_demand_prob >= 0 & pred$high_demand_prob <= 1),
     identical(pred$predicted_label, as.integer(pred$high_demand_prob >= 0.5)),
     identical(fit$demand_cutoff, 702.75), identical(fit$probability_cutoff, 0.5),
+    identical(fit$diagnostics$threshold_selection$method, "fixed"),
     identical(names(fit$metrics), c("split", "metric", "value")),
     identical(fit$interpretation$term, names(stats::coef(fit$model))),
     !"test" %in% rownames(fit$diagnostics$class_counts)
@@ -106,6 +107,24 @@ local({
     nrow(issues) == 1L, issues$split == "validation", issues$metric == "precision",
     nzchar(issues$reason)
   )
+
+  # 默认按验证集 F1 选择阈值。SIM-049 的概率恰好等于选定值，应判为 1。
+  tuned <- train_classification(prepared)
+  selection <- tuned$diagnostics$threshold_selection
+  best <- subset(selection$candidates, selected)
+  edge <- tuned$predictions$region_id == "SIM-049"
+  stopifnot(
+    identical(selection$method, "validation_f1"), nrow(best) == 1L,
+    best$probability_cutoff == tuned$probability_cutoff, best$f1 == 4/7,
+    best$tp == 2, best$fp == 2, best$fn == 1, best$tn == 5,
+    identical(tuned$probability_cutoff, pred$high_demand_prob[edge]),
+    identical(tuned$predictions$predicted_label[edge], 1L),
+    identical(tuned$predictions$high_demand_prob, pred$high_demand_prob),
+    identical(tuned$demand_cutoff, fit$demand_cutoff),
+    identical(stats::coef(tuned$model), stats::coef(fit$model)),
+    identical(subset(tuned$metrics, metric == "auc"), subset(fit$metrics, metric == "auc")),
+    !"test" %in% tuned$metrics$split
+  )
 })
 cat("PASS: logistic model, feature selection, prediction schema and test isolation\n")
 
@@ -123,7 +142,8 @@ local({
     split = data.frame(region_id = ids, split = rep(c("train", "validation", "test"), c(10, 3, 2))),
     features = c("metro_count", "bus_count")
   )
-  config <- list(model_type = "logistic", features = "metro_count", evaluate_test = FALSE)
+  config <- list(model_type = "logistic", features = "metro_count",
+                 probability_cutoff = 0.5, evaluate_test = FALSE)
   fit <- train_classification(sample_data, config)
   validation <- subset(fit$predictions, split == "validation")
   stopifnot(
@@ -133,7 +153,7 @@ local({
     is.na(sample_data$data$metro_count[5])
   )
 
-  # 改变训练集以外的答案，模型和预测都不能改变。
+  # 固定阈值时，改变训练集以外的答案，模型和预测都不能改变。
   changed <- sample_data
   changed$data$ride_count[changed$split$split != "train"] <- 0
   updated <- train_classification(changed, config)
@@ -153,6 +173,28 @@ local({
             identical(subset(full$metrics, split != "test"), fit$metrics),
             identical(test_metrics$value[test_metrics$metric == "auc"], 0.5),
             joined$join_report$matched_regions == 2L)
+
+  # 允许输出测试集时，测试集的特征和答案都不参与选阈值。
+  config$probability_cutoff <- NULL
+  tuned <- train_classification(sample_data, config)
+  changed_test <- sample_data
+  changed_test$data$ride_count[14:15] <- 0
+  changed_test$data$metro_count[14:15] <- 0
+  other <- train_classification(changed_test, config)
+  without_test <- train_classification(sample_data, list(features = "metro_count"))
+  stopifnot(
+    identical(tuned$diagnostics$threshold_selection, other$diagnostics$threshold_selection),
+    identical(tuned$diagnostics$threshold_selection, without_test$diagnostics$threshold_selection),
+    identical(tuned$probability_cutoff, validation$high_demand_prob[1]),
+    identical(subset(tuned$predictions, split != "test"), without_test$predictions)
+  )
+  # 验证集全为普通区域时，即使测试集有两类也不能用它来选阈值。
+  one_class <- sample_data
+  one_class$data$ride_count[one_class$split$split == "validation"] <- 0
+  fallback <- train_classification(one_class, config)
+  stopifnot(fallback$probability_cutoff == 0.5,
+            fallback$diagnostics$threshold_selection$method == "fallback",
+            nzchar(fallback$diagnostics$threshold_selection$reason))
 })
 cat("PASS: known probabilities, training medians, held-out labels and priority integration\n")
 
@@ -167,6 +209,9 @@ local({
   expect_training_error(prepared, list(features = c("bus_count", "bus_count")), "features")
   expect_training_error(prepared, list(model_type = "linear"), "model_type")
   expect_training_error(prepared, list(evaluate_test = 1), "evaluate_test")
+  for (cutoff in list(NA_real_, Inf, -0.1, 1.1, "0.5", c(0.2, 0.5))) {
+    expect_training_error(prepared, list(probability_cutoff = cutoff), "probability_cutoff")
+  }
 
   train <- prepared$split$split == "train"
   bad <- prepared
@@ -217,3 +262,26 @@ local({
   )
 })
 cat("PASS: classification metrics, confusion matrix, AUC ties and undefined metrics\n")
+
+local({
+  # 逐个重算每个候选值，核对并列概率以及 0、1 两个端点的归类。
+  actual <- c(0, 1, 0, 1)
+  prob <- c(0, 0.5, 0.5, 1)
+  curve <- select_probability_cutoff(actual, prob)$candidates
+  stopifnot(identical(curve$probability_cutoff, c(1, 0.5, 0)))
+  for (i in seq_len(nrow(curve))) {
+    label <- as.integer(prob >= curve$probability_cutoff[i])
+    scores <- evaluate_classification(actual, prob, label)$metrics
+    for (metric in c("accuracy", "precision", "recall", "f1")) {
+      stopifnot(identical(curve[[metric]][i], scores[[metric]]))
+    }
+  }
+  # F1 同为 2/3 时，先保留同分的 0.5，否则取较高的阈值。
+  tied <- c(1, 0, 0, 1)
+  stopifnot(
+    select_probability_cutoff(tied, c(0.9, 0.8, 0.7, 0.6))$probability_cutoff == 0.5,
+    select_probability_cutoff(tied, c(0.4, 0.3, 0.2, 0.1))$probability_cutoff == 0.4,
+    select_probability_cutoff(c(1, 1), c(0.2, 0.8))$method == "fallback"
+  )
+})
+cat("PASS: validation F1 selection, fixed threshold, ties and single-class fallback\n")

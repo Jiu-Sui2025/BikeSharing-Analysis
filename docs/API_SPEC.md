@@ -47,9 +47,24 @@ plot_distribution(prepared$data, "ride_count")
 
 ### `train_classification(prepared, config)`
 
-输入结构同回归。D 增补模型特有选项和验证集阈值选择规则。分类模块以训练集骑行量生成高需求界值。
+输入结构同回归。分类使用 `model_type = "logistic"`，默认采用 `prepared$features` 中的全部区域特征。缺失特征按训练集各列的中位数填补。训练集骑行量的第 75 百分位数为需求界值 `demand_cutoff`，用于生成真实标签。
 
 返回命名列表 `model`、`predictions`、`metrics`、`interpretation`、`diagnostics`、`demand_cutoff`、`probability_cutoff`。预测表至少含字符 `region_id`、数值 `high_demand_prob`（0 至 1）、0/1 `predicted_label` 和 `split`。概率达到所选阈值时标为 1。需求界值与概率阈值均为单个数值。
+
+**分类概率阈值**
+
+- 默认只在验证集上选阈值。候选值为所有不同的验证集预测概率和 0.5。按未舍入的概率做 `>=` 比较，同一概率的区域使用相同标签。选择 F1 最高的候选值。若 0.5 也达到最高分则保留 0.5，否则并列时取较高的阈值。
+- 验证集只有一类时保留 0.5，并记录原因。指定 `config$probability_cutoff` 为 0 到 1 的单个有限数值时，直接使用该值。可用 0.5 复现基线，或传入先前选定的完整精度阈值。
+- 所有集合共用同一个概率阈值。默认只返回训练集和验证集的预测与评价。验证集参与了阈值选择，最终效果应在独立测试集上报告。测试集仅在 `evaluate_test = TRUE` 时加入，始终不参与选阈值。
+
+`diagnostics$threshold_selection` 提供选择方式 `method`（`validation_f1`、`fixed` 或 `fallback`）、原因 `reason`、选定的 `probability_cutoff` 和候选表 `candidates`。候选表按阈值降序排列，含混淆矩阵计数、准确率、精确率、召回率、F1 和布尔列 `selected`。固定阈值和单一类别回退时只保留实际使用的一行。
+
+```r
+baseline <- train_classification(prepared, list(probability_cutoff = 0.5))
+tuned <- train_classification(prepared)
+tuned$diagnostics$threshold_selection$candidates
+subset(tuned$metrics, split == "validation")
+```
 
 ### 两类模型共享的返回约定
 
@@ -59,11 +74,13 @@ plot_distribution(prepared$data, "ride_count")
 - 两个训练函数独立实现、独立调用。分类以训练集实际骑行量构造目标，分类输入特征不得使用回归结果。
 
 ```r
-# 等 C、D 提交模型后使用
+# 回归和分类方案锁定后，使用同一份 prepared 进行最终评价
 reg <- train_regression(prepared, list(model_type = "linear",
                         features = prepared$features, evaluate_test = TRUE))
 cls <- train_classification(prepared, list(model_type = "logistic",
-                            features = prepared$features, evaluate_test = TRUE))
+                            features = prepared$features,
+                            probability_cutoff = tuned$probability_cutoff,
+                            evaluate_test = TRUE))
 ```
 
 ## 综合巡查
