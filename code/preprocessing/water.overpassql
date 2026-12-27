@@ -1,0 +1,1 @@
+[out:xml][timeout:40][date:"2020-12-20T15:59:59Z"];(way[natural~"^(coastline|water)$"](24.40,118.03,24.59,118.22);way[waterway=riverbank](24.40,118.03,24.59,118.22);rel[natural=water](24.40,118.03,24.59,118.22););(._;>>;);out body;
