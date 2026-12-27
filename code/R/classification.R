@@ -36,3 +36,88 @@ build_demand_labels <- function(prepared) {
   )
   list(data = data, demand_cutoff = demand_cutoff, class_counts = class_counts)
 }
+
+# 每列用训练集的中位数填补，验证集和测试集沿用同一个值。
+impute_classification_features <- function(data, train) {
+  medians <- stats::setNames(numeric(ncol(data)), names(data))
+  for (field in names(data)) {
+    values <- data[[field]]
+    if (!is.numeric(values) || any(is.infinite(values)) || any(is.nan(values))) {
+      stop(sprintf("%s 必须是有限数值或 NA。", field))
+    }
+    medians[field] <- stats::median(values[train], na.rm = TRUE)
+    if (is.na(medians[field])) stop(sprintf("训练集的 %s 全部缺失，无法填补。", field))
+    values[is.na(values)] <- medians[field]
+    data[[field]] <- values
+  }
+  list(data = data, medians = medians)
+}
+
+train_classification <- function(prepared, config = list()) {
+  if (!is.list(config)) stop("config 应为列表。")
+  model_type <- config[["model_type"]]
+  if (!is.null(model_type) && !identical(model_type, "logistic")) {
+    stop("model_type 目前只支持 logistic。")
+  }
+  evaluate_test <- config[["evaluate_test"]]
+  if (is.null(evaluate_test)) evaluate_test <- FALSE
+  if (!isTRUE(evaluate_test) && !isFALSE(evaluate_test)) stop("evaluate_test 必须是 TRUE 或 FALSE。")
+
+  labels <- build_demand_labels(prepared)
+  if (any(labels$class_counts["train", ] == 0L)) {
+    stop("训练集必须同时包含普通区域和高需求区域。")
+  }
+
+  # bike_features 来自 data.R。只允许使用已映射到数据表的区域特征。
+  features <- config[["features"]]
+  if (is.null(features)) features <- prepared$features
+  allowed <- intersect(bike_features, prepared$features)
+  if (!is.character(features) || !length(features) || anyDuplicated(features) ||
+      !all(features %in% allowed) || !all(features %in% names(labels$data))) {
+    stop("features 必须是非空、不重复的已映射区域特征。")
+  }
+
+  # 默认只返回训练集和验证集的预测，显式开启后才加入测试集。
+  include <- prepared$split$split != "test" | evaluate_test
+  split <- as.character(prepared$split$split[include])
+  train <- split == "train"
+  data <- labels$data[include, , drop = FALSE]
+  inputs <- impute_classification_features(data[features], train)
+
+  # 训练表只含选中的特征和 0/1 答案，公式中的点号代表其余特征列。
+  train_data <- inputs$data[train, , drop = FALSE]
+  train_data$high_demand <- data$high_demand[train]
+  # 限定公式环境，避免保存模型时连同整个 prepared（含测试集）一起保存。
+  formula <- stats::as.formula("high_demand ~ .", env = baseenv())
+  model <- stats::glm(formula, data = train_data,
+                      family = stats::binomial(link = "logit"), na.action = stats::na.fail)
+  if (!model$converged) stop("逻辑回归未收敛，请检查训练数据和特征。")
+  coefficients <- stats::coef(model)
+  if (anyNA(coefficients)) stop("训练特征存在常数列或完全共线，请调整 features。")
+
+  probability <- as.numeric(stats::predict(model, newdata = inputs$data, type = "response"))
+  if (any(!is.finite(probability) | probability < 0 | probability > 1)) {
+    stop("模型返回了无效的高需求概率。")
+  }
+  probability_cutoff <- 0.5
+  predictions <- data.frame(
+    region_id = data$region_id, high_demand_prob = probability,
+    predicted_label = as.integer(probability >= probability_cutoff), split = split
+  )
+
+  # 训练偏差描述拟合情况，不能代表模型在新区域上的预测效果。
+  metrics <- data.frame(split = "train", metric = "deviance", value = stats::deviance(model))
+  interpretation <- data.frame(
+    term = names(coefficients), estimate = unname(coefficients),
+    interpretation = c(
+      "各特征均为 0 时的高需求对数几率。",
+      rep("其他特征不变时，该特征每增加一个单位，高需求对数几率的估计变化量。", length(features))
+    )
+  )
+  list(
+    model = model, predictions = predictions, metrics = metrics, interpretation = interpretation,
+    diagnostics = list(feature_medians = inputs$medians,
+                       class_counts = labels$class_counts[unique(split), , drop = FALSE]),
+    demand_cutoff = labels$demand_cutoff, probability_cutoff = probability_cutoff
+  )
+}
