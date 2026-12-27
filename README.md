@@ -36,6 +36,7 @@ Rscript --vanilla tests/smoke.R
 Rscript --vanilla tests/xiamen.R
 Rscript --vanilla tests/classification.R
 Rscript --vanilla tests/classification_xiamen.R
+Rscript --vanilla tests/classification_features.R
 Rscript --vanilla tests/classification_page.R
 Rscript --vanilla code/R/generate_demo.R
 ```
@@ -44,7 +45,7 @@ Rscript --vanilla code/R/generate_demo.R
 
 ## 高需求区域识别
 
-厦门 v1 的七特征逻辑回归基线已可独立复现。运行方法、验证集阈值对比和参数解释见 [D 部分使用指南](docs/D_GUIDE.md)。厦门测试集尚未评价。
+厦门 v1 的七特征逻辑回归基线和去掉人口密度的六特征对照均可独立复现。运行方法、验证集结果和参数解释见 [D 部分使用指南](docs/D_GUIDE.md)。厦门测试集尚未评价。
 
 打开“高需求区域识别”页，默认查看验证集。切换到固定阈值 0.5 可以对比命中、误报和漏报。勾选“只看误报和漏报”只筛选明细，不改变评价指标。切换到训练集时，右侧的阈值对比仍基于验证集。参数解释和拟合诊断来自同一个训练模型。
 
