@@ -91,6 +91,21 @@ local({
     identical(fit$interpretation$term, names(stats::coef(fit$model))),
     !"test" %in% rownames(fit$diagnostics$class_counts)
   )
+
+  # 0.5 阈值下，验证集的 7 个普通区域全判对，3 个高需求区域全漏报。
+  validation <- subset(fit$metrics, split == "validation")
+  scores <- stats::setNames(validation$value, validation$metric)
+  issues <- fit$diagnostics$metric_issues
+  matrices <- fit$diagnostics$confusion_matrices
+  stopifnot(
+    !"test" %in% fit$metrics$split, !"test" %in% names(matrices),
+    sum(matrices$train) == 40L, sum(matrices$validation) == 10L,
+    matrices$validation["0", "0"] == 7L, matrices$validation["1", "0"] == 3L,
+    scores[["accuracy"]] == 0.7, is.na(scores[["precision"]]),
+    scores[["recall"]] == 0, scores[["f1"]] == 0, scores[["auc"]] == 12/21,
+    nrow(issues) == 1L, issues$split == "validation", issues$metric == "precision",
+    nzchar(issues$reason)
+  )
 })
 cat("PASS: logistic model, feature selection, prediction schema and test isolation\n")
 
@@ -131,8 +146,12 @@ local({
   test <- subset(full$predictions, split == "test")
   regression <- data.frame(region_id = c("A15", "A14"), predicted_ride_count = c(40, 80))
   joined <- generate_priority_list(regression, test, list(demand_cutoff = full$demand_cutoff))
+  test_metrics <- subset(full$metrics, split == "test")
   stopifnot(identical(test$region_id, c("A14", "A15")),
             identical(stats::coef(full$model), stats::coef(fit$model)),
+            sum(full$diagnostics$confusion_matrices$test) == 2L,
+            identical(subset(full$metrics, split != "test"), fit$metrics),
+            identical(test_metrics$value[test_metrics$metric == "auc"], 0.5),
             joined$join_report$matched_regions == 2L)
 })
 cat("PASS: known probabilities, training medians, held-out labels and priority integration\n")
@@ -160,3 +179,41 @@ local({
   expect_training_error(bad, list(), "常数列")
 })
 cat("PASS: rejected invalid features, config, single-class and unusable training data\n")
+
+local({
+  # 3 个真负、1 个误报、2 个漏报、2 个命中。16 对正负样本中有 12 对排对，1 对并列。
+  actual <- rep(0:1, each = 4)
+  prob <- c(0.05, 0.10, 0.30, 0.50, 0.20, 0.40, 0.50, 0.90)
+  evaluated <- evaluate_classification(actual, prob, as.integer(prob >= 0.5))
+  expected <- c(accuracy = 5/8, precision = 2/3, recall = 2/4, f1 = 4/7, auc = 12.5/16)
+  stopifnot(
+    all(evaluated$confusion_matrix == matrix(c(3, 1, 2, 2), nrow = 2, byrow = TRUE)),
+    isTRUE(all.equal(evaluated$metrics, expected)), !length(evaluated$issues)
+  )
+
+  # 调阈值只改变预测标签，AUC 始终按原始概率计算。
+  missed <- evaluate_classification(actual, prob, as.integer(prob >= 0.95))
+  stopifnot(
+    identical(names(missed$issues), "precision"), is.na(missed$metrics[["precision"]]),
+    missed$metrics[["f1"]] == 0, missed$metrics[["auc"]] == expected[["auc"]]
+  )
+  ordinary <- evaluate_classification(c(0, 0), c(0.1, 0.2), c(0, 0))
+  stopifnot(
+    identical(dim(ordinary$confusion_matrix), c(2L, 2L)), ordinary$metrics[["accuracy"]] == 1,
+    setequal(names(ordinary$issues), c("precision", "recall", "f1", "auc")),
+    all(is.na(ordinary$metrics[names(ordinary$issues)])), all(nzchar(ordinary$issues))
+  )
+  high <- evaluate_classification(c(1, 1), c(0.1, 0.8), c(0, 1))
+  stopifnot(identical(names(high$issues), "auc"), is.na(high$metrics[["auc"]]),
+            high$metrics[["precision"]] == 1, high$metrics[["recall"]] == 0.5)
+
+  invalid <- function(y, p, predicted) {
+    inherits(try(evaluate_classification(y, p, predicted), silent = TRUE), "try-error")
+  }
+  stopifnot(
+    invalid(numeric(), numeric(), numeric()), invalid(0:1, 0.2, 0:1),
+    invalid(c(0, NA), c(0.2, 0.6), 0:1), invalid(0:1, c(0.2, 0.6), c(0, 2)),
+    invalid(0:1, c(0.2, 1.1), 0:1), invalid(0:1, c(0.2, NA), 0:1)
+  )
+})
+cat("PASS: classification metrics, confusion matrix, AUC ties and undefined metrics\n")

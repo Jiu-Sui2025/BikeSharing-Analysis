@@ -53,6 +53,60 @@ impute_classification_features <- function(data, train) {
   list(data = data, medians = medians)
 }
 
+# 评价同一批区域。高需求为正类（1），矩阵的行是真实标签，列是预测标签。
+evaluate_classification <- function(actual, probability, predicted_label) {
+  n <- length(actual)
+  if (n == 0L || length(probability) != n || length(predicted_label) != n) {
+    stop("真实标签、预测概率和预测标签必须非空且长度一致。")
+  }
+  if (!is.numeric(probability) || any(!is.finite(probability) | probability < 0 | probability > 1)) {
+    stop("高需求概率必须是 0 到 1 之间的有限数值。")
+  }
+  if (!is.numeric(actual) || !is.numeric(predicted_label) ||
+      !all(actual %in% 0:1) || !all(predicted_label %in% 0:1)) {
+    stop("真实标签和预测标签只能是 0 或 1。")
+  }
+
+  confusion <- table(
+    actual = factor(actual, levels = 0:1),
+    predicted = factor(predicted_label, levels = 0:1)
+  )
+  tn <- confusion["0", "0"]  # 普通区域，判断正确
+  fp <- confusion["0", "1"]  # 误报
+  fn <- confusion["1", "0"]  # 漏报
+  tp <- confusion["1", "1"]  # 高需求区域，判断正确
+
+  # 正类的名次之和减去正类内部的名次之和，即排对的正负样本对数。并列计半分。
+  positives <- as.numeric(tp + fn)
+  negatives <- tn + fp
+  auc <- NA_real_
+  if (positives > 0 && negatives > 0) {
+    ranks <- rank(probability, ties.method = "average")
+    wins <- sum(ranks[actual == 1]) - positives * (positives + 1) / 2
+    auc <- wins / (positives * negatives)
+  }
+
+  # 直接用计数计算 F1，能区分“全部漏报”和“实际与预测均无正类”。
+  ratio <- function(numerator, denominator) {
+    if (denominator == 0) NA_real_ else numerator / denominator
+  }
+  scores <- c(
+    accuracy = (tp + tn) / n,
+    precision = ratio(tp, tp + fp),
+    recall = ratio(tp, tp + fn),
+    f1 = ratio(2 * tp, 2 * tp + fp + fn),
+    auc = auc
+  )
+  reasons <- c(
+    precision = "没有预测为高需求的区域。",
+    recall = "没有实际高需求区域。",
+    f1 = "实际和预测均无高需求区域。",
+    auc = "实际标签只有一类，无法比较正负样本。"
+  )
+  missing <- names(scores)[is.na(scores)]
+  list(metrics = scores, confusion_matrix = confusion, issues = reasons[missing])
+}
+
 train_classification <- function(prepared, config = list()) {
   if (!is.list(config)) stop("config 应为列表。")
   model_type <- config[["model_type"]]
@@ -96,17 +150,32 @@ train_classification <- function(prepared, config = list()) {
   if (anyNA(coefficients)) stop("训练特征存在常数列或完全共线，请调整 features。")
 
   probability <- as.numeric(stats::predict(model, newdata = inputs$data, type = "response"))
-  if (any(!is.finite(probability) | probability < 0 | probability > 1)) {
-    stop("模型返回了无效的高需求概率。")
-  }
   probability_cutoff <- 0.5
   predictions <- data.frame(
     region_id = data$region_id, high_demand_prob = probability,
     predicted_label = as.integer(probability >= probability_cutoff), split = split
   )
 
-  # 训练偏差描述拟合情况，不能代表模型在新区域上的预测效果。
+  # 保留训练偏差。用同一组行号提取答案和预测，分开评价各集合。
   metrics <- data.frame(split = "train", metric = "deviance", value = stats::deviance(model))
+  confusion_matrices <- list()
+  metric_issues <- data.frame(split = character(), metric = character(), reason = character())
+  for (part in unique(split)) {
+    rows <- split == part
+    evaluation <- evaluate_classification(
+      data$high_demand[rows], predictions$high_demand_prob[rows], predictions$predicted_label[rows]
+    )
+    scores <- evaluation$metrics
+    metrics <- rbind(metrics, data.frame(split = part, metric = names(scores), value = unname(scores)))
+    confusion_matrices[[part]] <- evaluation$confusion_matrix
+    issues <- evaluation$issues
+    if (length(issues)) {
+      metric_issues <- rbind(metric_issues, data.frame(
+        split = part, metric = names(issues), reason = unname(issues)
+      ))
+    }
+  }
+
   interpretation <- data.frame(
     term = names(coefficients), estimate = unname(coefficients),
     interpretation = c(
@@ -116,8 +185,10 @@ train_classification <- function(prepared, config = list()) {
   )
   list(
     model = model, predictions = predictions, metrics = metrics, interpretation = interpretation,
-    diagnostics = list(feature_medians = inputs$medians,
-                       class_counts = labels$class_counts[unique(split), , drop = FALSE]),
+    diagnostics = list(
+      feature_medians = inputs$medians, class_counts = labels$class_counts[unique(split), , drop = FALSE],
+      confusion_matrices = confusion_matrices, metric_issues = metric_issues
+    ),
     demand_cutoff = labels$demand_cutoff, probability_cutoff = probability_cutoff
   )
 }
