@@ -1,1 +1,1 @@
-# app.R explicitly sources its dependencies. Keep batch scripts out of app startup.
+# app.R 显式加载依赖，避免 Shiny 启动时自动运行模拟数据生成、建模和评价脚本。

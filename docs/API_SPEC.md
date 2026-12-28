@@ -47,9 +47,48 @@ plot_distribution(prepared$data, "ride_count")
 
 ### `train_classification(prepared, config)`
 
-输入结构同回归。D 增补模型特有选项和验证集阈值选择规则。分类模块以训练集骑行量生成高需求界值。
+输入结构同回归。分类使用 `model_type = "logistic"`，默认采用 `prepared$features` 中的全部区域特征。缺失特征按训练集各列的中位数填补。训练集骑行量的第 75 百分位数为需求界值 `demand_cutoff`，用于生成真实标签。
 
 返回命名列表 `model`、`predictions`、`metrics`、`interpretation`、`diagnostics`、`demand_cutoff`、`probability_cutoff`。预测表至少含字符 `region_id`、数值 `high_demand_prob`（0 至 1）、0/1 `predicted_label` 和 `split`。概率达到所选阈值时标为 1。需求界值与概率阈值均为单个数值。
+
+**分类概率阈值**
+
+- 默认只在验证集上选阈值。候选值为所有不同的验证集预测概率和 0.5。按未舍入的概率做 `>=` 比较，同一概率的区域使用相同标签。选择 F1 最高的候选值。若 0.5 也达到最高分则保留 0.5，否则并列时取较高的阈值。
+- 验证集只有一类时保留 0.5，并记录原因。指定 `config$probability_cutoff` 为 0 到 1 的单个有限数值时，直接使用该值。可用 0.5 复现基线，或传入先前选定的完整精度阈值。
+- 所有集合共用同一个概率阈值。默认只返回训练集和验证集的预测与评价。验证集参与了阈值选择，最终效果应在独立测试集上报告。测试集仅在 `evaluate_test = TRUE` 时加入，始终不参与选阈值。
+
+`diagnostics$threshold_selection` 提供选择方式 `method`（`validation_f1`、`fixed` 或 `fallback`）、原因 `reason`、选定的 `probability_cutoff` 和候选表 `candidates`。候选表按阈值降序排列，含混淆矩阵计数、准确率、精确率、召回率、F1 和布尔列 `selected`。固定阈值和单一类别回退时只保留实际使用的一行。
+
+```r
+baseline <- train_classification(prepared, list(probability_cutoff = 0.5))
+tuned <- train_classification(prepared)
+tuned$diagnostics$threshold_selection$candidates
+subset(tuned$metrics, split == "validation")
+```
+
+**逻辑回归参数与拟合诊断**
+
+- `interpretation` 按模型顺序列出参数名 `term`、原始系数 `estimate` 和中文解释 `interpretation`。截距表示各特征均为 0 时的高需求对数几率，这种组合可能在训练集中没有出现。
+- `diagnostics$coefficient_stats` 每个入模特征一行，不含截距。表中保留 `term`、`estimate` 和系数的标准误 `std_error`。其他特征相同时，该特征增加一个标准字段单位对应的几率比 `odds_ratio` 为 `exp(estimate)`。将系数的 Wald 区间两端取指数，得到几率比的近似 95% 置信区间 `ci_low` 和 `ci_high`。
+- 高需求概率为 p 时，几率为 p / (1 − p)。例如几率比为 1.2 表示高需求几率增加 20%，概率的变化还取决于原来的概率。区间包含 1 时，关联方向尚不明确。小样本或区域间存在空间相关时应谨慎解读区间，不能由此推断因果关系。
+
+`diagnostics$fit_summary` 只描述训练集的拟合情况。
+
+| 字段 | 含义 |
+|---|---|
+| `n_train`、`n_positive`、`n_parameters` | 训练区域数、高需求区域数、参数个数（含截距） |
+| `converged`、`iterations`、`residual_df` | 收敛状态、迭代次数、残差自由度 |
+| `null_deviance`、`residual_deviance`、`aic` | 仅含截距时的偏差、加入特征后的偏差、赤池信息准则 |
+| `issues` | 拟合或区间计算问题，无提示时为 `character(0)` |
+
+未收敛或存在完全共线时训练报错。即使拟合已收敛，如果两类训练样本的线性预测值完全分开、只在边界相遇，或拟合落在边界，仍将全部特征的几率比及区间置为 `NA`。若个别特征的标准误或区间超出可用数值范围，仅将该特征的几率比及区间置为 `NA`。
+
+```r
+fit <- train_classification(prepared)
+fit$interpretation
+fit$diagnostics$coefficient_stats
+fit$diagnostics$fit_summary
+```
 
 ### 两类模型共享的返回约定
 
@@ -59,11 +98,13 @@ plot_distribution(prepared$data, "ride_count")
 - 两个训练函数独立实现、独立调用。分类以训练集实际骑行量构造目标，分类输入特征不得使用回归结果。
 
 ```r
-# 等 C、D 提交模型后使用
+# 回归和分类方案锁定后，使用同一份 prepared 进行最终评价
 reg <- train_regression(prepared, list(model_type = "linear",
                         features = prepared$features, evaluate_test = TRUE))
 cls <- train_classification(prepared, list(model_type = "logistic",
-                            features = prepared$features, evaluate_test = TRUE))
+                            features = prepared$features,
+                            probability_cutoff = tuned$probability_cutoff,
+                            evaluate_test = TRUE))
 ```
 
 ## 综合巡查

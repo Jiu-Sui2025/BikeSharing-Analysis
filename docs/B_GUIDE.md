@@ -32,7 +32,7 @@ table(b$split$split)
 source("tests/xiamen.R", encoding = "UTF-8")
 ~~~
 
-预期输出 PASS: Xiamen v1。检查包含编号对齐、总骑行量、共享分块、人口填补和围栏开关。回归与分类结果请按字符型 region_id 联接，参见 [接口说明](API_SPEC.md)。当前 Shiny 仍读取模拟数据，页面尚未接入本版。系统集成后还要独立运行 tests/smoke.R。
+预期输出 PASS: Xiamen v1。检查包含编号对齐、总骑行量、共享分块、人口填补和围栏开关。回归与分类结果请按字符型 region_id 联接，参见 [接口说明](API_SPEC.md)。Shiny 的概览、预处理、描述统计、[回归](C_GUIDE.md)和[分类](D_GUIDE.md)页共用厦门 v1，综合巡查页使用模拟预测。系统集成后还要独立运行 tests/smoke.R。
 
 ## B 如何从原始资料重建
 
