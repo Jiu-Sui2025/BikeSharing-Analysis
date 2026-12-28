@@ -6,7 +6,7 @@ integration_ui <- function(id) {
       card_header("模拟优先巡查名单"),
       p("按预测骑行量与高需求概率的百分位名次等权排序。两类判断有分歧的区域标记为待复核。"),
       textOutput(ns("status")),
-      tags$div(class = "table-responsive", tableOutput(ns("priority")))
+      tableOutput(ns("priority"))
     )
   )
 }

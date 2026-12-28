@@ -1,0 +1,8 @@
+"candidate","model_type","features","train_MAE","train_RMSE","validation_MAE","validation_RMSE","train_adjusted_r2","poisson_pearson_dispersion","poisson_overdispersed","negative_predictions","selected","note"
+"多元线性：基础特征","linear","population_density;road_density",289.52783291589,528.049767352089,261.476330859365,358.906873431896,0.310377147727504,,,39,FALSE,"起点方案：人口密度 + 道路密度"
+"多元线性：基础 + 公交站","linear","population_density;bus_count;road_density",286.168635187863,525.681856149028,254.44156136069,352.217213036239,0.31471357402859,,,42,TRUE,"验证集 MAE/RMSE 与调整 R² 均改善，选为最终线性方案"
+"多元线性：基础 + 公交站 + 商业 POI","linear","population_density;bus_count;road_density;commercial_poi",285.549541232974,525.624931681117,252.632388803227,350.626169202245,0.312967518000076,,,42,FALSE,"验证集改善不足 1%，商业 POI 系数不显著且调整 R² 下降，按简约原则不纳入"
+"多元线性：全部候选特征","linear","population_density;commercial_poi;residential_poi;school_poi;metro_count;bus_count;road_density",274.090461647113,511.725350082406,279.414445184661,382.055360514138,0.342281383298409,,,39,FALSE,"全特征基线"
+"泊松：基础特征","poisson","population_density;road_density",282.231015988338,539.519559907798,263.514671251198,381.485690195813,,700.361045249906,TRUE,0,FALSE,"泊松起点方案"
+"泊松：基础 + 公交站","poisson","population_density;bus_count;road_density",279.157912742468,535.837677841751,260.105067250707,377.18678568557,,696.76749114603,TRUE,0,FALSE,"与最终线性方案使用同一组特征，便于公平比较"
+"泊松：全部候选特征","poisson","population_density;commercial_poi;residential_poi;school_poi;metro_count;bus_count;road_density",268.463990340122,518.670125960001,274.753366349607,408.15576334874,,689.227144144557,TRUE,0,FALSE,"全特征基线"

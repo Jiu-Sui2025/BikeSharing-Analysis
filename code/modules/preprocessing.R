@@ -4,7 +4,7 @@ preprocessing_ui <- function(id) {
     h1("数据预处理", class = "h3 mb-3"),
     card(card_header("字段校验与缺失概况"), tableOutput(ns("quality"))),
     card(card_header("共享数据划分"), tableOutput(ns("split"))),
-    card(card_header("标准数据预览"), tags$div(class = "table-responsive", tableOutput(ns("data"))))
+    card(card_header("标准数据预览"), tableOutput(ns("data")))
   )
 }
 

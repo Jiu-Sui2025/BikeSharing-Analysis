@@ -14,7 +14,9 @@ overview_ui <- function(id) {
 
 overview_server <- function(id, prepared) {
   moduleServer(id, function(input, output, session) {
-    output$status <- renderText(sprintf("%d 个模拟区域 · %s · 正式数据集待核验",
-                                        nrow(prepared$data), prepared$metadata$observation_window))
+    output$status <- renderText(sprintf("%d 个%s区域 · %s",
+                                        nrow(prepared$data),
+                                        if (identical(prepared$metadata$source, "demo")) "模拟" else "厦门活跃",
+                                        prepared$metadata$observation_window))
   })
 }
