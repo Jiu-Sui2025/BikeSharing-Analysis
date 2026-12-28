@@ -1,14 +1,14 @@
 descriptive_ui <- function(id, features) {
   ns <- NS(id)
   labels <- c(ride_count = "骑行出发量", population_density = "人口密度",
-              commercial_poi = "商业 POI", residential_poi = "居住类 POI",
+              commercial_poi = "商业 POI", residential_poi = "住宅建筑数量",
               school_poi = "学校数量", metro_count = "地铁站数量",
               bus_count = "公交站数量", road_density = "道路密度")
   fields <- c("ride_count", features)
   tagList(
     h1("描述性统计与可视化", class = "h3 mb-3"),
     card(
-      card_header("模拟字段分布"),
+      card_header("字段分布"),
       selectInput(ns("field"), "选择字段", choices = stats::setNames(fields, labels[fields])),
       plotOutput(ns("distribution"), height = "320px", fill = FALSE)
     ),

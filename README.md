@@ -4,7 +4,10 @@
 
 ## 当前进度
 
-六页中文 Shiny 应用中，“高需求区域识别”页已接入厦门 v1 网格数据，按共享划分训练逻辑回归并在验证集上选择概率阈值。其余页面使用模拟数据。回归和综合巡查页继续展示配套的模拟预测，未与厦门分类结果联接。
+- 项目概览、数据预处理、描述性统计、回归和分类页面共用厦门 v1 的 499 个活跃网格，训练、验证和测试集分别为 346、75 和 78 个网格。
+- 回归页面支持多元线性回归与泊松回归，展示预测值、MAE、RMSE、参数解释和诊断图。默认使用人口密度、公交站数量和道路密度拟合线性回归，测试集评价默认关闭。
+- 高需求区域识别页使用七特征逻辑回归，在验证集上选择概率阈值，可查看训练集和验证集的评价结果。
+- 综合分析页仍使用两套模拟预测演示巡查排序与复核标记。厦门回归与分类预测已按 `region_id` 完成离线联调。
 
 ## 环境与启动
 
@@ -27,13 +30,17 @@ $env:LC_ALL = '.UTF-8'
 Rscript --vanilla -e 'shiny::runApp("code", launch.browser = TRUE)'
 ```
 
-本地验收时安装的依赖位于 Git 忽略的 `.R-library/`。使用该目录时，可在 PowerShell 运行 `$env:R_LIBS_USER = (Resolve-Path .R-library).Path`。其他组员按自己的 R 环境安装依赖。
+如果依赖安装在独立的本地包目录，可在 RStudio 控制台启动应用前用 `.libPaths()` 加入该目录，或在 PowerShell 把 `R_LIBS_USER` 设为该目录的绝对路径。
 
-本地验收脚本和重新生成模拟数据的命令均从仓库根目录运行。
+## 本地验收
+
+从仓库根目录运行以下脚本，检查厦门数据和空间划分、回归和分类模型、页面与巡查接口。
 
 ```powershell
-Rscript --vanilla tests/smoke.R
+$env:LC_ALL = '.UTF-8'
 Rscript --vanilla tests/xiamen.R
+Rscript --vanilla tests/regression.R
+Rscript --vanilla tests/smoke.R
 Rscript --vanilla tests/classification.R
 Rscript --vanilla tests/classification_xiamen.R
 Rscript --vanilla tests/classification_features.R
@@ -41,10 +48,11 @@ Rscript --vanilla tests/classification_plan.R
 Rscript --vanilla tests/classification_evaluation.R
 Rscript --vanilla tests/classification_handoff.R
 Rscript --vanilla tests/classification_page.R
-Rscript --vanilla code/R/generate_demo.R
 ```
 
-应用入口显式加载所需的 R 脚本。`code/R/_disable_autoload.R` 防止 Shiny 启动时自动运行模拟数据生成脚本。仅在需要重新生成模拟数据时执行上面的最后一条命令。
+启动 Shiny 后，确认概览显示 499 个厦门活跃区域，描述统计的图表随字段选择更新，回归页的默认验证集 MAE 约为 254.44，分类页的验证集准确率为 84.0%。综合分析页应显示模拟标识。
+
+应用入口显式加载所需的 R 脚本。`code/R/_disable_autoload.R` 防止 Shiny 启动时自动运行批处理脚本。如需重新生成模拟数据，请从仓库根目录运行 `Rscript --vanilla code/R/generate_demo.R`。
 
 ## 高需求区域识别
 
@@ -62,8 +70,10 @@ Rscript --vanilla code/R/generate_demo.R
 
 ```text
 code/app.R         Shiny 入口
-code/R/            数据适配、描述统计、分类建模、演示数据与巡查逻辑
+code/R/            数据适配、描述统计、回归与分类建模、演示数据与巡查逻辑
 code/modules/      六个独立的 Shiny 页面
+code/preprocessing/ 厦门数据清洗、空间聚合、特征匹配与读取
+code/www/          Shiny 静态资源
 data/raw/          原始数据目录
 data/processed/    统一建模数据与划分
 data/demo/         模拟输入、划分与预制预测
@@ -87,10 +97,13 @@ presentation/      答辩 PPT
 
 ## 数据与后续工作
 
-B 部分已生成厦门 499 个活跃网格的本地联调版。读取数据、运行自测和重建图表请看 [B 部分使用指南](docs/B_GUIDE.md)。数据按来源分表提供，使用前请阅读[数据署名与许可](data/processed/README.md)。最终建模与提交数据合计控制在 10 MB 内。模拟数据见 [data/demo/README.md](data/demo/README.md)。
+厦门数据统计 2020 年 12 月 21 至 25 日每天 06:00 至 10:00 的骑行出发量。订单聚合到约 500 米网格，建模样本覆盖观察期内有出发记录的区域。人口、设施和道路特征按区域匹配。数据按来源分表发布，由读取函数按 `region_id` 联接。最终建模与提交数据合计控制在 10 MB 内。详见 [数据署名、许可与字段说明](data/processed/README.md) 和 [模拟数据说明](data/demo/README.md)。
 
-B 交付统一数据、字段字典和区域划分后，C、D 可并行训练，A 负责接入预测及最终验收。课程交付包括报告、答辩 PPT、完整数据和源代码，以及不超过 5 分钟的项目视频。
+下一阶段由组长将厦门回归和分类预测接入综合巡查页，验收综合页面并整合课程交付。课程交付包括报告、答辩 PPT、完整数据和源代码，以及不超过 5 分钟的项目视频。
 
+- [B 部分使用指南](docs/B_GUIDE.md)
+- [C 部分使用指南](docs/C_GUIDE.md)
+- [D 部分使用指南](docs/D_GUIDE.md)
 - [数据字段与共享划分](docs/DATA_SPEC.md)
 - [模块接口与调用示例](docs/API_SPEC.md)
 - [Git 协作流程](docs/CONTRIBUTING.md)

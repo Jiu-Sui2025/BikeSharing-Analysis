@@ -76,27 +76,45 @@ testServer(classification_model_server, args = list(prepared = invalid), {
 })
 cat("PASS: single-class validation, no errors to review and failed fit messages\n")
 
-# 从实际入口核对厦门分类页。训练集和验证集只能显示各自的网格，其他页面沿用模拟数据。
+# 从实际入口核对五页共用的厦门网格、两种模型的验证集及独立的模拟巡查名单。
 entry <- new.env()
 app <- source("code/app.R", chdir = TRUE, local = entry, encoding = "UTF-8")$value
+page <- htmltools::renderTags(entry$ui)
 assignments <- read.csv("data/processed/splits.csv", colClasses = c(region_id = "character"))
 ids <- function(html) {
   cells <- regmatches(html, gregexpr('<td data-label="区域">[^<]+', html))[[1]]
   sub('^<td data-label="区域">', "", cells)
 }
-stopifnot(inherits(app, "shiny.appobj"), grepl("classification-split", as.character(entry$ui)),
-          identical(entry$classification_data$metadata$source, "Xiamen v1"),
-          identical(entry$classification_data$features, bike_features))
+stopifnot(inherits(app, "shiny.appobj"), grepl("classification-split", page$html),
+          grepl("page-layout.css", page$head, fixed = TRUE), grepl("classification.css", page$head, fixed = TRUE),
+          grepl("模拟预测", page$html), !grepl("分类结果为模拟", page$html),
+          identical(entry$xiamen$metadata$source, "Xiamen v1"),
+          identical(entry$xiamen$features, bike_features))
 testServer(entry$server, {
+  # testServer 不会像浏览器一样自动回传动态控件的初始选项。
+  controls <- output[["regression-controls"]]$html
+  inputs <- regmatches(controls, gregexpr("<input[^>]+>", controls))[[1]]
+  selected <- inputs[grepl('name="regression-features"', inputs) & grepl("checked", inputs)]
+  features <- sub('.*value="([^"]+)".*', '\\1', selected)
+  stopifnot(setequal(features, c("population_density", "bus_count", "road_density")))
   session$setInputs(page = "classification", `classification-split` = "validation",
+                    `regression-features` = features, `descriptive-field` = "ride_count",
                     `classification-rule` = "auto", `classification-errors_only` = FALSE)
   context <- output[["classification-context"]]$html
   scores <- output[["classification-metrics"]]$html
   comparison <- output[["classification-comparison"]]$html
   validation <- ids(output[["classification-predictions"]]$html)
-  cutoff <- train_classification(entry$classification_data)$probability_cutoff
+  regression <- output[["regression-predictions"]]
+  cells <- trimws(strsplit(regression, "<[^>]+>")[[1]])
+  regression_ids <- cells[cells %in% assignments$region_id]
+  cutoff <- train_classification(entry$xiamen)$probability_cutoff
   diagnostics <- output[["classification-diagnostics"]]$html
   stopifnot(
+    grepl("499 个厦门活跃区域", output[["overview-status"]]),
+    grepl("346", output[["preprocessing-split"]]), grepl("499", output[["descriptive-summary"]]),
+    grepl("尚未评价", output[["regression-model_summary"]]),
+    grepl("254.442", output[["regression-metrics"]], fixed = TRUE),
+    length(regression_ids) == 75L, setequal(regression_ids, validation), !grepl("SIM-", regression),
     grepl("厦门 v1", context), grepl("346 个训练网格", context), grepl("至少 475 次", context),
     length(validation) == 75L, setequal(validation, assignments$region_id[assignments$split == "validation"]),
     grepl("0.818", scores, fixed = TRUE), grepl("84.0%", scores, fixed = TRUE),
@@ -117,12 +135,12 @@ testServer(entry$server, {
   priority <- output[["integration-priority"]]
   stopifnot(length(training) == 346L, setequal(training, assignments$region_id[assignments$split == "train"]),
             identical(comparison, output[["classification-comparison"]]$html),
-            grepl("SIM-051", output[["regression-predictions"]]),
+            identical(regression, output[["regression-predictions"]]),
             grepl("SIM-051", priority), !grepl("500_", priority, fixed = TRUE))
 })
-cat("PASS: Xiamen classification page, validation and training IDs, thresholds and demo isolation\n")
+cat("PASS: five Xiamen pages, shared validation IDs, thresholds and isolated demo patrol\n")
 
-# 在临时副本中省略厦门表，确认其他页面可用，分类页不会悄悄切换到模拟数据。
+# 缺少厦门表时，依赖它的五页均明确提示错误，模拟巡查仍可查看。
 local({
   root <- tempfile("app-without-xiamen-")
   dir.create(file.path(root, "data"), recursive = TRUE)
@@ -134,11 +152,13 @@ local({
     type = "message"
   )
   html <- as.character(missing$ui)
-  stopifnot(is.null(missing$classification_data), any(grepl("厦门 v1 数据读取失败", log_lines)),
-            grepl("高需求区域识别暂时不可用", html),
-            grepl("rides.csv", html, fixed = TRUE), !grepl("classification-split", html))
+  titles <- c("项目概览", "数据预处理", "描述性统计与可视化", "回归建模与预测", "高需求区域识别")
+  stopifnot(is.null(missing$xiamen), any(grepl("厦门 v1 数据读取失败", log_lines)),
+            all(vapply(paste0(titles, "暂时不可用"), grepl, logical(1), x = html, fixed = TRUE)),
+            grepl("rides.csv", html, fixed = TRUE), !grepl("classification-split", html),
+            !grepl("regression-controls", html))
   testServer(missing$server, {
     stopifnot(grepl("SIM-051", output[["integration-priority"]]))
   })
 })
-cat("PASS: missing Xiamen files leave demo pages available and show a classification error\n")
+cat("PASS: missing Xiamen files show errors on affected pages and leave demo patrol available\n")

@@ -1,0 +1,15 @@
+/* Keep scrolling on the document as cards expand to fit their contents. */
+.tab-pane .card-body {
+  overflow: visible;
+}
+
+.tab-pane table.shiny-table {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.tab-pane pre.shiny-text-output {
+  overflow: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
