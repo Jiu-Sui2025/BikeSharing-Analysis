@@ -44,6 +44,44 @@ result$summary
 
 命令行运行 `Rscript --vanilla code/R/evaluate_classification.R --evaluate-test` 会重写一行测试集汇总，不导出网格明细。省略开关时脚本会停止。常规自测 `Rscript --vanilla tests/classification_evaluation.R` 检查开关及已保存的汇总，不重新预测测试网格。
 
+## 巡查联调
+
+供 A 在仓库根目录验收。使用 B 的厦门 v1 共享划分（`0bcbe1f`）、C 的三特征线性回归预测（`5a3ed6a`）和 D 的七特征逻辑回归评价（`e9fb7aa`）。三方均覆盖 2020 年 12 月 21 至 25 日每天 06:00–10:00（北京时间）。C 的 CSV 没有数据版本和观察期字段，换文件前须核实来源。
+
+在 RStudio 运行下列代码。已整合 C 的分支可直接读取 CSV。当前分支缺少该文件时，若本地已有提交 `5a3ed6a` 且 R 能调用 Git，脚本会从该提交只读获取预测，无需切换分支。只需基础 R。
+
+```r
+source("code/R/classification_handoff.R", encoding = "UTF-8")
+csv <- "results/models/regression_test_predictions.csv"
+if (!file.exists(csv)) {
+  csv <- pipe("git show 5a3ed6a:results/models/regression_test_predictions.csv")
+}
+reg <- read.csv(csv, fileEncoding = "UTF-8", colClasses = c(
+  region_id = "character", observed_ride_count = "NULL", residual = "NULL"
+))
+
+# 已有上节的 result 时可以直接复用，跳过下一行
+result <- run_classification_test(evaluate_test = TRUE)
+patrol <- check_classification_handoff(reg, result)
+patrol$join_report
+with(patrol$priority, table(regression_high, predicted_label))
+sum(patrol$priority$review_required)
+```
+
+[联调函数](../code/R/classification_handoff.R)先核对两张表是否各自覆盖 [B 的 78 个测试网格](../data/processed/splits.csv)，再调用 A 的 [generate_priority_list](../code/R/priority.R)。两张表均按字符型 `region_id` 联接，`split` 必须为 `test`。回归结果只用于生成巡查名单，分类训练和预测均独立完成。
+
+| 输入 | 用途 |
+|---|---|
+| C 的 `predicted_ride_count` | 预测出发量达到训练集需求界值 474.5 次时，回归判为高需求。实际值和残差不参与排序。 |
+| D 的 `result$predictions` | `high_demand_prob` 达到完整概率阈值 0.36693889644119948 时，`predicted_label` 为 1。 |
+| D 的 `result$summary$demand_cutoff` | 传给巡查函数作为需求界值。概率阈值只用于分类。 |
+
+**验收结果**　78 个编号全部匹配。两种模型均判为高需求的有 29 个，均判为普通的有 38 个。仅回归判为高需求的有 10 个，仅分类判为高需求的有 1 个。后两组共 11 个标为待复核，表示模型判断有分歧，不能据此计算错误率。
+
+巡查顺序按预测出发量和高需求概率的百分位名次等权平均后降序排列，同分按编号升序。将任意一张预测表倒序后，名单应保持不变。A 可将整个 `patrol` 对象传给 `integration_server("integration", patrol)`。本次单独验证了巡查模块，应用入口仍传入模拟结果，正式接入时需同步调整页面的模拟数据说明。
+
+本例只在内存中生成名单，不写出网格明细。日常运行 `Rscript --vanilla tests/classification_handoff.R` 即可用模拟预测检查乱序、重复编号、错误集合、阈值边界和复核标记，无需重新评价测试集。
+
 ## 固定方案与复现方法
 
 以验证集 F1 为主要选择依据，兼顾误报和漏报。七特征模型的 F1 为 0.8182，高于去掉人口密度后的 0.7126。保留人口密度后少了 17 个误报，同时多了 4 个漏报。两种模型的完整对照见下文。

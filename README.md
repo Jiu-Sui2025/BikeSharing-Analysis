@@ -39,6 +39,7 @@ Rscript --vanilla tests/classification_xiamen.R
 Rscript --vanilla tests/classification_features.R
 Rscript --vanilla tests/classification_plan.R
 Rscript --vanilla tests/classification_evaluation.R
+Rscript --vanilla tests/classification_handoff.R
 Rscript --vanilla tests/classification_page.R
 Rscript --vanilla code/R/generate_demo.R
 ```
@@ -50,6 +51,8 @@ Rscript --vanilla code/R/generate_demo.R
 厦门 v1 的[固定分类方案](code/R/classification_plan.R)采用七特征逻辑回归。在 78 个独立测试网格上判对 64 个，准确率为 82.05%，F1 为 0.7586，AUC 为 0.9286。详见[测试集汇总表](results/models/classification_test.csv)和 [D 部分使用指南](docs/D_GUIDE.md)。
 
 运行 `Rscript --vanilla code/R/classification_plan.R` 可复现训练集与验证集结果。常规自测只核对已保存的测试集汇总。单独复现最终评价时使用 `Rscript --vanilla code/R/evaluate_classification.R --evaluate-test`，这会重写上述汇总表。
+
+[巡查联调示例](docs/D_GUIDE.md#巡查联调)使用 C 提交 `5a3ed6a` 的回归预测与 D 的固定分类结果。离线联接 78 个测试网格，两个模型对其中 11 个网格的判断有分歧。常规联调自测使用模拟预测，无需 C 分支文件。
 
 打开“高需求区域识别”页，默认查看厦门 v1 的 75 个验证网格。切换到固定阈值 0.5 可以对比命中、误报和漏报。勾选“只看误报和漏报”只筛选明细，不改变评价指标。切换到 346 个训练网格时，阈值对比仍基于验证集。可在“拟合诊断”查看当前使用的完整概率阈值。
 
