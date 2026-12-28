@@ -75,7 +75,7 @@ classification_model_server <- function(id, prepared) {
         div(sprintf("逻辑回归 · %d 个训练区域，骑行量达到 %s 次即为高需求。",
                     info$n_train, format(fit()$demand_cutoff, trim = TRUE))),
         if (identical(prepared$metadata$source, "demo"))
-          div(class = "small text-body-secondary", "本页用模拟数据拟合。综合巡查页另用预制预测。")
+          div(class = "small text-body-secondary", "本页用模拟数据拟合。")
       )
     })
 

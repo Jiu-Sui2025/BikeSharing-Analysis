@@ -93,7 +93,4 @@ testServer(descriptive_server, args = list(prepared = prepared), {
   session$setInputs(field = "road_density")
   stopifnot(grepl("road_density", output$summary, fixed = TRUE))
 })
-testServer(integration_server, args = list(result = demo$priority), {
-  stopifnot(grepl("待复核", output$priority, fixed = TRUE))
-})
-cat("PASS: six modules load independently and their key outputs render\n")
+cat("PASS: page modules load independently and their key outputs render\n")
