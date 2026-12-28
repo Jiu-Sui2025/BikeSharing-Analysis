@@ -6,7 +6,9 @@ regression_ui <- function(id) {
     card(
       card_header("区域骑行量预测"),
       textOutput(ns("model_summary")),
-      tableOutput(ns("predictions"))
+      div(class = "prediction-list regression-prediction-list", role = "region",
+          `aria-label` = "区域骑行量预测", tabindex = "0",
+          tableOutput(ns("predictions")))
     ),
     card(
       card_header("模型评价"),

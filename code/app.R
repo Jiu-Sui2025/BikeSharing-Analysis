@@ -1,14 +1,14 @@
 library(shiny)
 library(bslib)
 
-for (path in c("R/data.R", "R/priority.R", "R/demo.R", "R/regression.R",
+for (path in c("R/data.R", "R/regression.R",
                "R/classification.R", "preprocessing/read_xiamen.R",
                "modules/overview.R", "modules/preprocessing.R", "modules/descriptive.R",
-               "modules/regression.R", "modules/classification_model.R", "modules/integration.R")) {
+               "modules/regression.R", "modules/classification_model.R")) {
   source(path, local = TRUE, encoding = "UTF-8")
 }
 
-# 前五页共用同一份厦门数据和空间划分。综合巡查仍使用成对的模拟预测。
+# 五个页面共用厦门数据和空间划分。
 xiamen <- tryCatch(
   read_xiamen(path = file.path("..", "data", "processed")),
   error = function(e) {
@@ -16,7 +16,6 @@ xiamen <- tryCatch(
     NULL
   }
 )
-demo <- read_demo_bundle(file.path("..", "data", "demo"))
 
 xiamen_panel <- function(title, content, value) {
   if (is.null(xiamen)) {
@@ -40,7 +39,7 @@ ui <- page_navbar(
       class = "container-fluid py-3",
       tags$div(class = "alert alert-info mb-0", role = "note",
                tags$strong("厦门 v1"),
-               "　概览、预处理、描述统计、回归和分类共用厦门网格数据。综合巡查使用模拟预测。")
+               "　概览、预处理、描述统计、回归和分类共用厦门网格数据。")
     )
   ),
   xiamen_panel("项目概览", overview_ui("overview"), value = "overview"),
@@ -48,10 +47,7 @@ ui <- page_navbar(
   xiamen_panel("描述性统计与可视化", descriptive_ui("descriptive", xiamen$features),
                value = "descriptive"),
   xiamen_panel("回归建模与预测", regression_ui("regression"), value = "regression"),
-  xiamen_panel("高需求区域识别", classification_model_ui("classification"), value = "classification"),
-  nav_panel("综合分析与实际应用",
-            tags$p(class = "alert alert-warning", "当前巡查名单使用两套模拟预测结果。"),
-            integration_ui("integration"), value = "integration")
+  xiamen_panel("高需求区域识别", classification_model_ui("classification"), value = "classification")
 )
 
 server <- function(input, output, session) {
@@ -66,7 +62,6 @@ server <- function(input, output, session) {
     ))
     classification_model_server("classification", xiamen)
   }
-  integration_server("integration", demo$priority)
 }
 
 shinyApp(ui, server)

@@ -13,3 +13,20 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Long prediction tables scroll independently with the column labels in view. */
+.prediction-list {
+  max-height: var(--prediction-list-height, 30rem);
+  overflow: auto;
+}
+
+.prediction-list thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background-color: var(--bs-body-bg);
+}
+
+.regression-prediction-list {
+  --prediction-list-height: min(42rem, 80vh);
+}

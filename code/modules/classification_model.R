@@ -28,7 +28,8 @@ classification_model_ui <- function(id) {
                 div(class = "d-flex flex-wrap align-items-center justify-content-between",
                     textOutput(ns("row_summary")),
                     checkboxInput(ns("errors_only"), "只看误报和漏报", FALSE, width = "auto")),
-                div(class = "table-responsive region-list", role = "region", `aria-label` = "区域明细",
+                div(class = "table-responsive prediction-list", role = "region", `aria-label` = "区域明细",
+                    tabindex = "0",
                     uiOutput(ns("predictions")))),
       nav_panel("参数解释", value = "effects",
                 p("其他特征相同时，几率比描述该特征增加一个单位时高需求几率的相对变化。",
@@ -74,7 +75,7 @@ classification_model_server <- function(id, prepared) {
         div(sprintf("逻辑回归 · %d 个训练区域，骑行量达到 %s 次即为高需求。",
                     info$n_train, format(fit()$demand_cutoff, trim = TRUE))),
         if (identical(prepared$metadata$source, "demo"))
-          div(class = "small text-body-secondary", "本页用模拟数据拟合。综合巡查页另用预制预测。")
+          div(class = "small text-body-secondary", "本页用模拟数据拟合。")
       )
     })
 

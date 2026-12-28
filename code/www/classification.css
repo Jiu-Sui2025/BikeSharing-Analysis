@@ -6,17 +6,6 @@
   margin-bottom: 0;
 }
 
-.classification-model .region-list {
-  max-height: 30rem;
-  overflow: auto;
-}
-
-.classification-model .table-responsive thead {
-  position: sticky;
-  top: 0;
-  background-color: var(--bs-white);
-}
-
 .classification-model .table-responsive :is(th, td) {
   white-space: nowrap;
 }
