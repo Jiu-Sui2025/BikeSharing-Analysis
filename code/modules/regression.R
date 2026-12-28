@@ -6,15 +6,15 @@ regression_ui <- function(id) {
     card(
       card_header("区域骑行量预测"),
       textOutput(ns("model_summary")),
-      tags$div(class = "table-responsive", tableOutput(ns("predictions")))
+      tableOutput(ns("predictions"))
     ),
     card(
       card_header("模型评价"),
-      tags$div(class = "table-responsive", tableOutput(ns("metrics")))
+      tableOutput(ns("metrics"))
     ),
     card(
       card_header("参数解释"),
-      tags$div(class = "table-responsive", tableOutput(ns("interpretation")))
+      tableOutput(ns("interpretation"))
     ),
     card(
       card_header("残差与过度离散诊断"),
@@ -42,7 +42,7 @@ regression_server <- function(id, predictions = NULL, prepared = NULL, config = 
   model_labels <- c(linear = "多元线性回归 (OLS)", poisson = "泊松回归")
   feature_labels <- c(
     population_density = "人口密度", commercial_poi = "商业 POI",
-    residential_poi = "住宅 POI", school_poi = "学校数量",
+    residential_poi = "住宅建筑数量", school_poi = "学校数量",
     metro_count = "地铁站数量", bus_count = "公交站数量",
     road_density = "道路密度", fence_count = "电子围栏数量"
   )
@@ -77,7 +77,8 @@ regression_server <- function(id, predictions = NULL, prepared = NULL, config = 
             "训练集用于拟合，验证集用于比较模型；测试集仅在锁定方案后显式开启评价。"),
           selectInput(
             ns("model_type"), "回归模型",
-            choices = model_labels, selected = initial_model
+            choices = stats::setNames(names(model_labels), unname(model_labels)),
+            selected = initial_model
           ),
           checkboxGroupInput(
             ns("features"), "解释变量",
