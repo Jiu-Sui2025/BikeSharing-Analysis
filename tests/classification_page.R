@@ -89,6 +89,9 @@ stopifnot(inherits(app, "shiny.appobj"), grepl("classification-split", page$html
           grepl("page-layout.css", page$head, fixed = TRUE), grepl("classification.css", page$head, fixed = TRUE),
           !grepl('data-value="integration"', page$html, fixed = TRUE),
           !grepl("模拟预测", page$html, fixed = TRUE),
+          all(vapply(list.files("results/figures", pattern = "^xiamen_.*[.]png$"),
+                     grepl, logical(1), x = page$html, fixed = TRUE)),
+          grepl("exploration.css", page$head, fixed = TRUE),
           identical(entry$xiamen$metadata$source, "Xiamen v1"),
           identical(entry$xiamen$features, bike_features))
 testServer(entry$server, {
@@ -100,7 +103,8 @@ testServer(entry$server, {
   stopifnot(setequal(features, c("population_density", "bus_count", "road_density")))
   session$setInputs(page = "classification", `classification-split` = "validation",
                     `regression-features` = features, `descriptive-field` = "ride_count",
-                    `classification-rule` = "auto", `classification-errors_only` = FALSE)
+                    `classification-rule` = "auto", `classification-errors_only` = FALSE,
+                    `descriptive-scale` = "log", `descriptive-association_field` = "population_density")
   context <- output[["classification-context"]]$html
   scores <- output[["classification-metrics"]]$html
   comparison <- output[["classification-comparison"]]$html
@@ -113,6 +117,12 @@ testServer(entry$server, {
   stopifnot(
     grepl("499 个厦门活跃区域", output[["overview-status"]]),
     grepl("346", output[["preprocessing-split"]]), grepl("499", output[["descriptive-summary"]]),
+    grepl("163", output[["preprocessing-population"]]),
+    grepl("6,502", output[["descriptive-ride_overview"]]$html, fixed = TRUE),
+    grepl("336 个有效网格", output[["descriptive-association_summary"]], fixed = TRUE),
+    grepl("0.68", output[["descriptive-association_summary"]], fixed = TRUE),
+    !is.null(output[["descriptive-distribution"]]$src),
+    !is.null(output[["descriptive-association_plot"]]$src),
     grepl("尚未评价", output[["regression-model_summary"]]),
     grepl("254.442", output[["regression-metrics"]], fixed = TRUE),
     length(regression_ids) == 75L, setequal(regression_ids, validation), !grepl("SIM-", regression),

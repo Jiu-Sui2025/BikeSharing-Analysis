@@ -17,6 +17,11 @@ read_xiamen <- function(observed=FALSE, include_fence=FALSE, path="data/processe
   result <- prepare_data(raw,list(columns=setNames(fields,fields),
     metadata=list(source="Xiamen v1",observation_window="2020-12-21/25 06:00-10:00 UTC+8")),
     list(assignments=assignments))
+  coverage <- pop[match(result$data$region_id, pop$region_id), ]
+  result$report$population_coverage <- data.frame(
+    region_id = coverage$region_id,
+    incomplete = is.na(coverage$observed_density)
+  )
   if (include_fence) {
     f <- raw$fence_count[match(result$data$region_id,raw$region_id)]
     stopifnot(is.numeric(f),all(is.finite(f)),all(f>=0 & f==floor(f)))
