@@ -11,6 +11,8 @@ stopifnot(nrow(b$data)==499, !anyNA(b$data), sum(b$data$ride_count)==220675,
           sum(f$data$fence_count)==10517,sum(b$data$residential_poi)==661,
           !anyNA(i),!anyDuplicated(s$region_id),length(i)==nrow(s))
 s <- s[i,]
+stopifnot(identical(b$report$population_coverage$region_id, b$data$region_id),
+          identical(b$report$population_coverage$incomplete, is.na(o$data$population_density)))
 stopifnot(all(tapply(b$split$split,s$block,function(x)length(unique(x)))==1))
 z <- o$data$population_density
 m <- is.na(z)

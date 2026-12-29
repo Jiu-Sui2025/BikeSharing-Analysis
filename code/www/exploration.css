@@ -1,0 +1,71 @@
+.analysis-intro {
+  max-width: 78ch;
+  color: var(--bs-secondary-color);
+}
+
+.analysis-grid,
+.analysis-metrics,
+.analysis-stages {
+  display: grid;
+  gap: 1rem;
+}
+
+.analysis-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.analysis-grid-time { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.analysis-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 1rem; }
+.analysis-stages { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.analysis-metrics > div,
+.analysis-stages > div {
+  border: 1px solid #cddfdc;
+  border-top: 3px solid #087f75;
+  border-radius: .55rem;
+  background: #fff;
+  padding: .8rem 1rem;
+}
+
+.analysis-metrics strong {
+  display: block;
+  color: #08665e;
+  font-size: clamp(1.2rem, 2.5vw, 1.85rem);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.analysis-metrics span,
+.analysis-stages p,
+.analysis-muted { color: var(--bs-secondary-color); }
+.analysis-metrics span { display: block; margin-top: .25rem; }
+.analysis-stages p { margin-top: .45rem; }
+.analysis-figure { min-width: 0; margin: 0; }
+.analysis-figure img {
+  display: block;
+  width: 100%;
+  height: clamp(14rem, 31vw, 27rem);
+  object-fit: contain;
+  background: #fff;
+  border: 1px solid #dfe9e7;
+  border-radius: .5rem;
+}
+
+.analysis-figure a:focus-visible { outline: 3px solid #087f75; outline-offset: 2px; }
+.analysis-figure figcaption { padding: .65rem .1rem .4rem; }
+.analysis-figure figcaption p { color: var(--bs-secondary-color); font-size: .9rem; }
+.analysis-more { margin-bottom: 1rem; padding: .85rem 1rem; background: #fff; border: 1px solid #dfe9e7; border-radius: .5rem; }
+.analysis-more summary { font-weight: 650; cursor: pointer; color: #08665e; }
+.analysis-more[open] summary { margin-bottom: 1rem; }
+.analysis-controls { display: flex; flex-wrap: wrap; align-items: start; gap: .45rem 1.5rem; }
+.analysis-scatter { min-width: 0; }
+
+@media (max-width: 900px) {
+  .analysis-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .analysis-grid-association { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 620px) {
+  .analysis-grid,
+  .analysis-stages { grid-template-columns: minmax(0, 1fr); }
+  .analysis-metrics { gap: .4rem; }
+  .analysis-metrics > div { padding: .55rem .45rem; }
+  .analysis-metrics span { font-size: .82rem; }
+}

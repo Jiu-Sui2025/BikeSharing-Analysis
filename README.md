@@ -31,6 +31,10 @@ Rscript --vanilla -e 'shiny::runApp("code", launch.browser = TRUE)'
 
 如果依赖安装在独立的本地包目录，可在 RStudio 控制台启动应用前用 `.libPaths()` 加入该目录，或在 PowerShell 把 `R_LIBS_USER` 设为该目录的绝对路径。
 
+## 数据展示
+
+「数据预处理」页说明订单聚合、特征匹配、人口覆盖和共享划分。「描述性统计与可视化」页可查看早高峰趋势及空间热度、切换字段与横轴刻度，并比较环境特征和出发量。相关分析使用人口覆盖完整的网格。展开两页的专题图可查看全部厦门探索性图表，原图位于 [results/figures](results/figures/README.md)。
+
 ## 本地验收
 
 从仓库根目录运行以下脚本，检查厦门数据和空间划分、回归和分类模型、页面与巡查接口。
